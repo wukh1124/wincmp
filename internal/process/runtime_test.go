@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"wincmp/internal/config"
+	"wincmp/internal/preset"
 )
 
 func TestGetPortOccupiedProcess_SecurityProtection(t *testing.T) {
@@ -229,5 +230,61 @@ func TestBuildRuntimeCommand_PythonPresets(t *testing.T) {
 				t.Errorf("buildRuntimeCommand(%s) = %q, want %q", tc.name, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestBuildRuntimeCommand_LaravelWebSocket(t *testing.T) {
+	tmpDir := t.TempDir()
+	cases := []struct {
+		name string
+		proj config.ProjectConfig
+		want string
+	}{
+		{
+			name: "default_port_6001",
+			proj: config.ProjectConfig{
+				Type:        preset.TypeLaravelWebSocket,
+				RuntimeType: preset.RuntimePHP,
+				RootPath:    tmpDir,
+			},
+			want: "php artisan websockets:serve --port=6001",
+		},
+		{
+			name: "custom_port",
+			proj: config.ProjectConfig{
+				Type:        preset.TypeLaravelWebSocket,
+				RuntimeType: preset.RuntimePHP,
+				RuntimePort: 6005,
+				RootPath:    tmpDir,
+			},
+			want: "php artisan websockets:serve --port=6005",
+		},
+		{
+			name: "custom_reverb_command",
+			proj: config.ProjectConfig{
+				Type:        preset.TypeLaravelWebSocket,
+				RuntimeType: preset.RuntimeCustom,
+				RuntimePort: 8080,
+				RootPath:    tmpDir,
+				Command:     "php artisan reverb:start --port=%PORT%",
+			},
+			want: "php artisan reverb:start --port=8080",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := buildRuntimeCommand(tc.proj, `C:\wincmp\bin\php\8.2.30\php.exe`)
+			if got != tc.want {
+				t.Errorf("buildRuntimeCommand(%s) = %q, want %q", tc.name, got, tc.want)
+			}
+			if _, err := sanitizeRuntimeCommand(got); err != nil {
+				t.Errorf("sanitizeRuntimeCommand(%q) unexpected error: %v", got, err)
+			}
+		})
+	}
+
+	if !IsRuntimeTypeNeedEnvCheck(preset.RuntimePHP) {
+		t.Error("expected IsRuntimeTypeNeedEnvCheck(php) to be true")
 	}
 }

@@ -333,6 +333,7 @@ var enTranslations = map[string]string{
 	"啟動指令含不安全的字元，已拒絕執行: %s":                            "Startup command contains unsafe characters, execution rejected: %s",
 	"Python 未安裝或未加入 PATH: %v":                          "Python is not installed or not added to PATH: %v",
 	"Go 未安裝或未加入 PATH: %v":                              "Go is not installed or not added to PATH: %v",
+	"PHP 未安裝或未加入 PATH: %v":                             "PHP is not installed or not added to PATH: %v",
 	"⚠️ [%s] Runtime 進程已經在執行中":                         "⚠️ [%s] Runtime process is already running",
 	"進程已在執行中":                                          "Process is already running",
 	"[%s] 專案根目錄未設定":                                    "[%s] Project root directory not set",

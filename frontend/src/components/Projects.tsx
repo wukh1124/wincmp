@@ -205,6 +205,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
     { value: 'static', label: t('Static HTML') },
     { value: 'php', label: t('純 PHP') },
     { value: 'laravel', label: t('Laravel PHP') },
+    { value: 'laravel_websocket', label: t('Laravel WebSocket') },
     { value: 'vite', label: t('Vite React/Vue') },
     { value: 'next', label: t('Next.js') },
     { value: 'nuxt', label: t('Nuxt') },
@@ -220,6 +221,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
 
   const runtimeTypes = [
     { value: 'none', label: t('無 Runtime') },
+    { value: 'php', label: t('PHP CLI') },
     { value: 'node', label: t('Node.js') },
     { value: 'bun', label: t('Bun') },
     { value: 'python', label: t('Python') },
@@ -230,6 +232,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
 
   const hasBundledRuntime = (rt?: string) => {
     if (!rt || rt === 'none' || rt === 'custom') return false;
+    if (rt === 'php') return !!(scanResult?.PHPList && scanResult.PHPList.length > 0);
     if (rt === 'node') return !!(scanResult?.NodeList && scanResult.NodeList.length > 0);
     if (rt === 'bun') return !!(scanResult?.BunList && scanResult.BunList.length > 0);
     if (rt === 'auto') return !!(scanResult?.NodeList && scanResult.NodeList.length > 0) || !!(scanResult?.BunList && scanResult.BunList.length > 0);
@@ -515,7 +518,11 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
     const nameRegex = /^[a-zA-Z0-9_-]+$/;
     if (!nameRegex.test(trimName)) { (window as any).customAlert(t("專案名稱僅能包含英數字、連字號(-)與底線(_)喔！")); return; }
     if (editingProject.use_wincmp_bin && !hasBundledRuntime(editingProject.runtime_type)) {
-      (window as any).customAlert(t("儲存失敗：您勾選了使用 WinCMP 內建執行檔，但系統未在 ./bin/ 下偵測到可用的 Node.js 或 Bun 執行檔。請先下載並放置於對應目錄，或取消勾選此選項以使用系統全域執行檔。"));
+      if (editingProject.runtime_type === 'php') {
+        (window as any).customAlert(t("儲存失敗：您勾選了使用 WinCMP 內建執行檔，但系統未在 ./bin/ 下偵測到可用的 PHP 執行檔。請先下載並放置於對應目錄，或取消勾選此選項以使用系統全域執行檔。"));
+      } else {
+        (window as any).customAlert(t("儲存失敗：您勾選了使用 WinCMP 內建執行檔，但系統未在 ./bin/ 下偵測到可用的 Node.js 或 Bun 執行檔。請先下載並放置於對應目錄，或取消勾選此選項以使用系統全域執行檔。"));
+      }
       return;
     }
     const newCfg = { ...config };
@@ -931,7 +938,12 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                             disabled={effectivelyUseCustomCmd}
                             onChange={(e) => {
                               const newRt = e.target.value;
-                              setEditingProject({ ...editingProject, runtime_type: newRt, use_wincmp_bin: hasBundledRuntime(newRt) });
+                              const defaultVer = newRt === 'bun'
+                                ? (scanResult?.BunList?.[0]?.Version || '')
+                                : newRt === 'php'
+                                  ? (scanResult?.PHPList?.[0]?.Version || '')
+                                  : (scanResult?.NodeList?.[0]?.Version || '');
+                              setEditingProject({ ...editingProject, runtime_type: newRt, runtime_version: defaultVer, use_wincmp_bin: hasBundledRuntime(newRt) });
                             }}
                             className="w-full cursor-pointer font-semibold"
                             style={{
@@ -991,7 +1003,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                               </select>
                             </div>
                           </div>
-                          {['node', 'bun', 'auto'].includes(editingProject.runtime_type || '') && (
+                          {['node', 'bun', 'auto', 'php'].includes(editingProject.runtime_type || '') && (
                             <div className="space-y-3 pt-2">
                               <div className="flex items-center gap-2">
                                 <input type="checkbox" id="useWinCMPBin" checked={editingProject.use_wincmp_bin} onChange={(e) => setEditingProject({ ...editingProject, use_wincmp_bin: e.target.checked })} className="w-3.5 h-3.5 cursor-pointer accent-blue-500" />
@@ -1001,7 +1013,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                                     <HelpCircle size={13} className="cursor-help" style={{ color: 'var(--meta)' }} />
                                     <div className="absolute bottom-full right-0 mb-1.5 hidden group-hover:block w-48 p-2 text-[10px] rounded shadow-md z-50 whitespace-normal pointer-events-none leading-relaxed transition-all text-left"
                                       style={{ background: 'var(--bg-deep)', border: '1px solid var(--border)', color: 'var(--fg-2)', textTransform: 'none', letterSpacing: 'normal', fontWeight: 'normal' }}>
-                                      {t("啟用此選項將使用 WinCMP 內置（位於 bin 目錄下）的 Node.js 或 Bun 執行檔，免去您本機手動安裝與環境變數配置的煩惱。")}
+                                      {t("啟用此選項將使用 WinCMP 內置（位於 bin 目錄下）的 Node.js、Bun 或 PHP 執行檔，免去您本機手動安裝與環境變數配置的煩惱。")}
                                     </div>
                                   </div>
                                 </div>
@@ -1010,8 +1022,12 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                                 <div className="space-y-1">
                                   <label style={labelStyle}>{t("選擇內建版本")}</label>
                                   <select value={editingProject.runtime_version || ''} onChange={(e) => setEditingProject({ ...editingProject, runtime_version: e.target.value })} className="w-full text-[11px] cursor-pointer" style={inputStyle}>
-                                    {(editingProject.runtime_type === 'bun' ? scanResult?.BunList : scanResult?.NodeList)?.map((r: any) => <option key={r.Version} value={r.Version}>{r.Version}</option>)}
-                                    {!(editingProject.runtime_type === 'bun' ? scanResult?.BunList : scanResult?.NodeList)?.length && <option value="">{t("無可用版本 (請確認 ./bin/)")}</option>}
+                                    {(editingProject.runtime_type === 'bun' ? scanResult?.BunList : editingProject.runtime_type === 'php' ? scanResult?.PHPList : scanResult?.NodeList)?.map((r: any) => (
+                                      <option key={r.Version} value={r.Version}>
+                                        {editingProject.runtime_type === 'php' ? `PHP ${r.MajorMin} (${r.Version})` : r.Version}
+                                      </option>
+                                    ))}
+                                    {!(editingProject.runtime_type === 'bun' ? scanResult?.BunList : editingProject.runtime_type === 'php' ? scanResult?.PHPList : scanResult?.NodeList)?.length && <option value="">{t("無可用版本 (請確認 ./bin/)")}</option>}
                                   </select>
                                 </div>
                               )}
@@ -1249,13 +1265,18 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
       rt = hasNode ? 'node' : (hasBun ? 'bun' : 'node');
       port = 3000;
     }
+    else if (type === 'laravel_websocket') { rt = 'php'; port = 6001; }
     else if (type.startsWith('python')) { rt = 'python'; port = 8000; }
     else if (type === 'go_api') { rt = 'go_air'; port = 8080; }
     else if (type === 'pocketbase') { rt = 'go_run'; port = 8090; }
     else if (type === 'custom') { rt = 'custom'; port = 3000; }
 
     const finalRt = useCustomCmd ? 'custom' : rt;
-    const hasBin = hasBundledRuntime(rt);
-    setEditingProject({ ...editingProject, type, runtime_type: finalRt, runtime_port: port, runtime_version: rt === 'bun' ? scanResult?.BunList?.[0]?.Version : scanResult?.NodeList?.[0]?.Version, use_wincmp_bin: shouldDefaultUseWinCMPBin(rt) });
+    const defaultVersion = rt === 'bun'
+      ? scanResult?.BunList?.[0]?.Version
+      : rt === 'php'
+        ? scanResult?.PHPList?.[0]?.Version
+        : scanResult?.NodeList?.[0]?.Version;
+    setEditingProject({ ...editingProject, type, runtime_type: finalRt, runtime_port: port, runtime_version: defaultVersion, use_wincmp_bin: shouldDefaultUseWinCMPBin(rt) });
   }
 }

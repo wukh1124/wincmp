@@ -580,9 +580,12 @@ func (a *App) StartProjectRuntime(projectName string) error {
 	}
 
 	if resolvedRT == "custom" {
-		// 為了讓自訂指令也能使用內建的 node/bun
+		// 為了讓自訂指令也能使用內建的 php/node/bun
 		if proj.UseWinCMPBin {
-			if hasNode {
+			if proj.Type == preset.TypeLaravelWebSocket {
+				exePath = a.resolveBundledPHPExe(proj.RuntimeVersion)
+			}
+			if exePath == "" && hasNode {
 				for _, n := range a.scanRes.NodeList {
 					if n.Version == proj.RuntimeVersion {
 						exePath = n.ExePath
@@ -592,7 +595,7 @@ func (a *App) StartProjectRuntime(projectName string) error {
 				if exePath == "" && len(a.scanRes.NodeList) > 0 {
 					exePath = a.scanRes.NodeList[0].ExePath
 				}
-			} else if hasBun {
+			} else if exePath == "" && hasBun {
 				for _, b := range a.scanRes.BunList {
 					if b.Version == proj.RuntimeVersion {
 						exePath = b.ExePath
@@ -607,7 +610,9 @@ func (a *App) StartProjectRuntime(projectName string) error {
 	}
 
 	if proj.UseWinCMPBin {
-		if resolvedRT == "node" {
+		if resolvedRT == "php" {
+			exePath = a.resolveBundledPHPExe(proj.RuntimeVersion)
+		} else if resolvedRT == "node" {
 			for _, n := range a.scanRes.NodeList {
 				if n.Version == proj.RuntimeVersion {
 					exePath = n.ExePath
@@ -625,6 +630,8 @@ func (a *App) StartProjectRuntime(projectName string) error {
 	} else {
 		// 使用系統環境變數中的執行檔
 		switch resolvedRT {
+		case "php":
+			exePath = "php"
 		case "node":
 			exePath = "npm"
 		case "bun":
@@ -648,6 +655,30 @@ func (a *App) StartProjectRuntime(projectName string) error {
 	}
 
 	return nil
+}
+
+// resolveBundledPHPExe 從掃描結果解析指定版本的內建 php.exe 路徑
+func (a *App) resolveBundledPHPExe(version string) string {
+	if len(a.scanRes.PHPList) == 0 {
+		return ""
+	}
+	var matchedExe string
+	for _, p := range a.scanRes.PHPList {
+		if version != "" && (p.Version == version || p.MajorMin == version) {
+			matchedExe = filepath.Join(filepath.Dir(p.ExePath), "php.exe")
+			break
+		}
+	}
+	if matchedExe == "" && version == "" {
+		matchedExe = filepath.Join(filepath.Dir(a.scanRes.PHPList[0].ExePath), "php.exe")
+	}
+	if matchedExe == "" {
+		return ""
+	}
+	if info, err := os.Stat(matchedExe); err == nil && !info.IsDir() {
+		return matchedExe
+	}
+	return ""
 }
 
 // StopProjectRuntime 停止特定專案的 Runtime 服務

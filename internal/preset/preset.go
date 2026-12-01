@@ -10,26 +10,28 @@ import (
 
 // ProjectType 定義專案類型的常數
 const (
-	TypeStatic        = "static"
-	TypeLaravel       = "laravel"
-	TypeNext          = "next"
-	TypeNuxt          = "nuxt"
-	TypeAstro         = "astro"
-	TypeVite          = "vite"
-	TypePython        = "python"
-	TypePythonDjango  = "python_django"
-	TypePythonFastAPI = "python_fastapi"
-	TypePythonFlask   = "python_flask"
-	TypeGoAPI         = "go_api"
-	TypePocketBase    = "pocketbase"
-	TypeCustom        = "custom"
-	TypePHP           = "php"
+	TypeStatic           = "static"
+	TypeLaravel          = "laravel"
+	TypeLaravelWebSocket = "laravel_websocket"
+	TypeNext             = "next"
+	TypeNuxt             = "nuxt"
+	TypeAstro            = "astro"
+	TypeVite             = "vite"
+	TypePython           = "python"
+	TypePythonDjango     = "python_django"
+	TypePythonFastAPI    = "python_fastapi"
+	TypePythonFlask      = "python_flask"
+	TypeGoAPI            = "go_api"
+	TypePocketBase       = "pocketbase"
+	TypeCustom           = "custom"
+	TypePHP              = "php"
 )
 
 // RuntimeType 定義執行器類型的常數
 const (
 	RuntimeAuto   = "auto"
 	RuntimeNone   = "none"
+	RuntimePHP    = "php"
 	RuntimeNode   = "node"
 	RuntimeBun    = "bun"
 	RuntimePython = "python"
@@ -80,6 +82,19 @@ var presets = map[string]Preset{
 		RuntimeOptions:   []string{RuntimeNone},
 		IsRuntimeProject: false,
 		DetectPriority:   1,
+	},
+	TypeLaravelWebSocket: {
+		ID:             TypeLaravelWebSocket,
+		Label:          "Laravel WebSocket",
+		DefaultPort:    6001,
+		DefaultRuntime: RuntimePHP,
+		RuntimeOptions: []string{RuntimePHP, RuntimeCustom},
+		CommandTemplates: map[string]string{
+			RuntimePHP: "php artisan websockets:serve --port=%PORT%",
+		},
+		SupportsBundled:  true,
+		IsRuntimeProject: true,
+		DetectPriority:   95,
 	},
 	TypeNext: {
 		ID:             TypeNext,
@@ -334,6 +349,13 @@ func GetDefaultCommandTemplate(typeID, runtimeType string, hasNode, hasBun bool)
 		return "go run main.go serve --http=0.0.0.0:%PORT%"
 	}
 
+	if typeID == TypeLaravelWebSocket {
+		if tmpl, ok := p.CommandTemplates[RuntimePHP]; ok {
+			return tmpl
+		}
+		return "php artisan websockets:serve --port=%PORT%"
+	}
+
 	tmpl, ok := p.CommandTemplates[resolved]
 	if !ok {
 		tmpl, ok = p.CommandTemplates[RuntimeNode]
@@ -378,6 +400,19 @@ func BuildStartCommand(typeID, runtimeType string, port int, customCmd string) s
 	if typeID == TypePocketBase {
 		return buildPocketBaseCommand(runtimeType, port)
 	}
+	if typeID == TypeLaravelWebSocket {
+		tmpl, ok := p.CommandTemplates[RuntimePHP]
+		if !ok {
+			tmpl = "php artisan websockets:serve --port=%PORT%"
+		}
+		if port == 0 {
+			port = p.DefaultPort
+			if port == 0 {
+				port = 6001
+			}
+		}
+		return replacePlaceholders(tmpl, port, "0.0.0.0", "", "")
+	}
 
 	// Node/Bun 類型 (Next/Nuxt/Astro/Vite)
 	resolved := runtimeType
@@ -414,7 +449,7 @@ func BuildStartCommandWithExePath(typeID, runtimeType string, port int, customCm
 		return cmd
 	}
 
-	if IsPythonType(typeID) || typeID == TypeGoAPI || typeID == TypePocketBase {
+	if IsPythonType(typeID) || typeID == TypeGoAPI || typeID == TypePocketBase || typeID == TypeLaravelWebSocket {
 		return BuildStartCommand(typeID, runtimeType, port, customCmd)
 	}
 
@@ -547,6 +582,8 @@ func GetRuntimeLabel(runtime string) string {
 		return "Auto"
 	case RuntimeNone:
 		return "None"
+	case RuntimePHP:
+		return "PHP CLI"
 	case RuntimeNode:
 		return "Node.js"
 	case RuntimeBun:
@@ -571,6 +608,8 @@ func GetRuntimeIDByLabel(label string) string {
 		return RuntimeAuto
 	case "None":
 		return RuntimeNone
+	case "PHP CLI":
+		return RuntimePHP
 	case "Node.js":
 		return RuntimeNode
 	case "Bun":

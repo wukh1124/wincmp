@@ -129,6 +129,17 @@ func CheckRuntimeEnv(runtime string) (string, error) {
 			return "", fmt.Errorf("%s", i18n.Tfmt("Go 未安裝或未加入 PATH: %v", err))
 		}
 		return strings.TrimSpace(string(out)), nil
+	case "php":
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "php", "-v")
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("%s", i18n.Tfmt("PHP 未安裝或未加入 PATH: %v", err))
+		}
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		return strings.TrimSpace(lines[0]), nil
 	default:
 		return "", nil
 	}
@@ -137,7 +148,7 @@ func CheckRuntimeEnv(runtime string) (string, error) {
 // IsRuntimeTypeNeedEnvCheck 判斷是否需要檢查外部環境變數
 func IsRuntimeTypeNeedEnvCheck(runtimeType string) bool {
 	switch runtimeType {
-	case "python", "go_air", "go_run", "go":
+	case "python", "go_air", "go_run", "go", "php":
 		return true
 	default:
 		return false
@@ -223,6 +234,9 @@ func buildRuntimeCommand(project config.ProjectConfig, exePath string) string {
 	case "pocketbase":
 		return fmt.Sprintf("go run main.go serve --http=%s:%d", host, port)
 
+	case preset.TypeLaravelWebSocket:
+		return preset.BuildStartCommand(project.Type, resolvedRuntime, port, project.Command)
+
 	case "next", "nuxt", "astro", "vite":
 		tmpl, ok := p.CommandTemplates[resolvedRuntime]
 		if !ok {
@@ -291,8 +305,8 @@ func (m *Manager) StartRuntime(project config.ProjectConfig, mode string, exePat
 		return fmt.Errorf("%s", i18n.T("專案根目錄未設定"))
 	}
 
-	// 檢查外部 Runtime 是否可用
-	if IsRuntimeTypeNeedEnvCheck(project.RuntimeType) {
+	// 檢查外部 Runtime 是否可用（使用 WinCMP 內建 PHP 時不檢查系統 PATH）
+	if IsRuntimeTypeNeedEnvCheck(project.RuntimeType) && !(project.RuntimeType == "php" && project.UseWinCMPBin) {
 		version, err := CheckRuntimeEnv(project.RuntimeType)
 		if err != nil {
 			m.errorLog("runtime", fmt.Sprintf("[%s] %v", project.Name, err), nil)
@@ -399,7 +413,7 @@ func (m *Manager) StartRuntime(project config.ProjectConfig, mode string, exePat
 
 	// UseWinCMPBin: 將 bin/ 內的對應執行檔路徑加到 PATH 前面
 	bundledRuntimeTypes := map[string]bool{
-		"node": true, "bun": true, "auto": true, "custom": true,
+		"php": true, "node": true, "bun": true, "auto": true, "custom": true,
 	}
 	if project.UseWinCMPBin && bundledRuntimeTypes[project.RuntimeType] {
 		if exePath != "" {
@@ -433,7 +447,7 @@ func (m *Manager) StartRuntime(project config.ProjectConfig, mode string, exePat
 			startCmd.Env = env
 			startCmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 		}
-	case "python", "go_air", "go_run", "custom":
+	case "python", "go_air", "go_run", "php", "custom":
 		// Python / Go / Custom 直接透過 cmd.exe 執行
 		if mode == "Terminal" {
 			innerCmd := "chcp 65001 >nul && " + runtimeCmd
