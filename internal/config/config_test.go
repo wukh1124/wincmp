@@ -465,3 +465,54 @@ func TestSaveLoad_LaravelWebSocketPreservesPHPVersion(t *testing.T) {
 	}
 }
 
+func TestConfigSaveLoad_LaravelVitePreservesPHPVersion(t *testing.T) {
+	baseDir := t.TempDir()
+	cfgPath := filepath.Join(baseDir, "conf", "wincmp.json")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0755); err != nil {
+		t.Fatalf("建立 conf 目錄失敗: %v", err)
+	}
+
+	projDir := filepath.Join(baseDir, "www", "pg_eform")
+	cfg := &WincmpConfig{
+		Global: GlobalConfig{
+			Language: "zh-TW",
+			Theme:    "sketch",
+			FontSize: "small",
+		},
+		Projects: []ProjectConfig{
+			{
+				Name:        "pg-eform",
+				Type:        "laravel_vite",
+				RuntimeType: "auto",
+				RuntimePort: 5173,
+				PHPVersion:  "8.2",
+				RootPath:    projDir,
+				Enabled:     true,
+			},
+		},
+	}
+
+	if err := cfg.Save(cfgPath); err != nil {
+		t.Fatalf("Save 失敗: %v", err)
+	}
+
+	loaded, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load 失敗: %v", err)
+	}
+	if len(loaded.Projects) != 1 {
+		t.Fatalf("預期 1 個專案, 實際 %d", len(loaded.Projects))
+	}
+	p := loaded.Projects[0]
+	if p.PHPVersion != "8.2" {
+		t.Errorf("預期 PHPVersion 保留為 8.2, 實際 %q", p.PHPVersion)
+	}
+	if p.RuntimeType != "auto" || p.RuntimePort != 5173 {
+		t.Errorf("預期 RuntimeType=auto 且 RuntimePort=5173, 實際 %s / %d", p.RuntimeType, p.RuntimePort)
+	}
+	expectedRoot := filepath.Join(projDir, "public")
+	if gotRoot := loaded.GetProjectRoot(p, baseDir); gotRoot != expectedRoot {
+		t.Errorf("預期 GetProjectRoot 回傳 %q, 實際 %q", expectedRoot, gotRoot)
+	}
+}
+

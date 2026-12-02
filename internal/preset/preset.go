@@ -13,6 +13,7 @@ const (
 	TypeStatic           = "static"
 	TypeLaravel          = "laravel"
 	TypeLaravelWebSocket = "laravel_websocket"
+	TypeLaravelVite      = "laravel_vite"
 	TypeNext             = "next"
 	TypeNuxt             = "nuxt"
 	TypeAstro            = "astro"
@@ -95,6 +96,20 @@ var presets = map[string]Preset{
 		SupportsBundled:  true,
 		IsRuntimeProject: true,
 		DetectPriority:   95,
+	},
+	TypeLaravelVite: {
+		ID:             TypeLaravelVite,
+		Label:          "Laravel Vite",
+		DefaultPort:    5173,
+		DefaultRuntime: RuntimeAuto,
+		RuntimeOptions: []string{RuntimeAuto, RuntimeBun, RuntimeNode, RuntimeCustom},
+		CommandTemplates: map[string]string{
+			RuntimeBun:  "bun run dev -- --port %PORT%",
+			RuntimeNode: "npm run dev -- --port %PORT%",
+		},
+		SupportsBundled:  true,
+		IsRuntimeProject: true,
+		DetectPriority:   96,
 	},
 	TypeNext: {
 		ID:             TypeNext,

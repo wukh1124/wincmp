@@ -61,3 +61,60 @@ func TestDetectProjectPreset_LaravelRemainsPrimary(t *testing.T) {
 		t.Fatalf("expected %q, got %q", TypeLaravel, res.Type)
 	}
 }
+
+func TestLaravelVitePreset(t *testing.T) {
+	p := GetPreset(TypeLaravelVite)
+	if p.ID != TypeLaravelVite {
+		t.Fatalf("expected ID %q, got %q", TypeLaravelVite, p.ID)
+	}
+	if p.DefaultPort != 5173 {
+		t.Fatalf("expected DefaultPort 5173, got %d", p.DefaultPort)
+	}
+	if p.DefaultRuntime != RuntimeAuto {
+		t.Fatalf("expected DefaultRuntime %q, got %q", RuntimeAuto, p.DefaultRuntime)
+	}
+	if !p.IsRuntimeProject {
+		t.Fatal("expected IsRuntimeProject to be true")
+	}
+	if !p.SupportsBundled {
+		t.Fatal("expected SupportsBundled to be true")
+	}
+
+	if got := GetDefaultCommandTemplate(TypeLaravelVite, RuntimeNode, false, false); got != "npm run dev -- --port %PORT%" {
+		t.Fatalf("GetDefaultCommandTemplate(node) = %q", got)
+	}
+	if got := GetDefaultCommandTemplate(TypeLaravelVite, RuntimeBun, false, false); got != "bun run dev -- --port %PORT%" {
+		t.Fatalf("GetDefaultCommandTemplate(bun) = %q", got)
+	}
+	if got := BuildStartCommand(TypeLaravelVite, RuntimeNode, 0, ""); got != "npm run dev -- --port 5173" {
+		t.Fatalf("BuildStartCommand default port = %q", got)
+	}
+	if got := BuildStartCommand(TypeLaravelVite, RuntimeBun, 5174, ""); got != "bun run dev -- --port 5174" {
+		t.Fatalf("BuildStartCommand custom port = %q", got)
+	}
+}
+
+func TestDetectProjectPreset_LaravelViteDoesNotOverrideLaravel(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"artisan":           "<?php",
+		"bootstrap/app.php": "<?php",
+		"public/index.php":  "<?php",
+		"vite.config.ts":    "export default {}",
+		"package.json":      `{"devDependencies":{"vite":"^5.0.0"}}`,
+	}
+	for rel, content := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatalf("mkdir failed: %v", err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0644); err != nil {
+			t.Fatalf("write failed: %v", err)
+		}
+	}
+
+	res := DetectProjectPreset(dir)
+	if res.Type != TypeLaravel {
+		t.Fatalf("expected %q, got %q", TypeLaravel, res.Type)
+	}
+}

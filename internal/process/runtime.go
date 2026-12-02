@@ -237,7 +237,7 @@ func buildRuntimeCommand(project config.ProjectConfig, exePath string) string {
 	case preset.TypeLaravelWebSocket:
 		return preset.BuildStartCommand(project.Type, resolvedRuntime, port, project.Command)
 
-	case "next", "nuxt", "astro", "vite":
+	case "next", "nuxt", "astro", "vite", preset.TypeLaravelVite:
 		tmpl, ok := p.CommandTemplates[resolvedRuntime]
 		if !ok {
 			tmpl, ok = p.CommandTemplates["node"]

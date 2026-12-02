@@ -1649,6 +1649,21 @@ func (a *App) buildCaddyfileContent(proj config.ProjectConfig) (string, error) {
 		content += "\thandle {\n"
 		appendStaticPHPDirectives("\t\t")
 		content += "\t}\n"
+	} else if proj.Type == preset.TypeLaravelVite {
+		port := proj.RuntimePort
+		if port == 0 {
+			port = preset.GetPreset(proj.Type).DefaultPort
+			if port == 0 {
+				port = 5173
+			}
+		}
+		vitePaths := []string{"/@vite/*", "/@react-refresh", "/resources/*", "/node_modules/*", "/@fs/*"}
+		for _, vp := range vitePaths {
+			content += fmt.Sprintf("\thandle %s {\n\t\treverse_proxy 127.0.0.1:%d\n\t}\n", vp, port)
+		}
+		content += "\thandle {\n"
+		appendStaticPHPDirectives("\t\t")
+		content += "\t}\n"
 	} else if preset.IsRuntimeProject(proj.Type) {
 		port := proj.RuntimePort
 		if port == 0 {

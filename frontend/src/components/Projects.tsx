@@ -206,6 +206,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
     { value: 'php', label: t('純 PHP') },
     { value: 'laravel', label: t('Laravel PHP') },
     { value: 'laravel_websocket', label: t('Laravel WebSocket') },
+    { value: 'laravel_vite', label: t('Laravel Vite (React/Vue)') },
     { value: 'vite', label: t('Vite React/Vue') },
     { value: 'next', label: t('Next.js') },
     { value: 'nuxt', label: t('Nuxt') },
@@ -333,6 +334,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
   };
 
   const isRuntimeProject = (type?: string) => type && !['static', 'laravel', 'php'].includes(type);
+  const isPHPProject = (type?: string) => !!type && ['laravel', 'php', 'laravel_websocket', 'laravel_vite'].includes(type);
 
   const handleToggleEnable = async (idx: number) => {
     if (!config) return;
@@ -530,7 +532,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
     if (cleanProj.type === 'custom') {
       cleanProj.runtime_type = 'custom';
     }
-    if (cleanProj.type !== 'laravel' && cleanProj.type !== 'php' && cleanProj.type !== 'laravel_websocket') cleanProj.php_version = '';
+    if (!isPHPProject(cleanProj.type)) cleanProj.php_version = '';
     cleanProj.domains = cleanProj.domains.filter(d => d.trim() !== "");
     if (cleanProj.domains.length === 0) cleanProj.domains = [`local-${cleanProj.name.toLowerCase().replace(/_/g, '-')}.test`];
     const domainRegex = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
@@ -744,7 +746,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                           <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--status-info-bg)', color: 'var(--status-info)', border: '1px solid var(--status-info-bg)' }}>
                             {projectTypes.find(t => t.value === proj.type)?.label || proj.type}
                           </span>
-                          {(proj.type === 'laravel' || proj.type === 'php' || proj.type === 'laravel_websocket') && proj.php_version && (
+                          {isPHPProject(proj.type) && proj.php_version && (
                             <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--status-ok-bg)', color: 'var(--status-ok)', border: '1px solid var(--status-ok-bg)' }}>
                               PHP {proj.php_version}
                             </span>
@@ -957,7 +959,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                         </div>
                       </div>
 
-                      {(editingProject.type === 'laravel' || editingProject.type === 'php' || editingProject.type === 'laravel_websocket') && (
+                      {isPHPProject(editingProject.type) && (
                         <div className="space-y-1.5">
                           <label style={labelStyle}>{t("PHP 執行版本")}</label>
                           <select
@@ -1201,7 +1203,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                   <Terminal size={13} className="shrink-0" style={{ color: 'var(--status-info)' }} />
                   <span>{t("開啟專案終端")}</span>
                 </button>
-                {(targetProj.type === 'laravel' || targetProj.type === 'php' || targetProj.type === 'laravel_websocket') && (
+                {isPHPProject(targetProj.type) && (
                   <button
                     type="button"
                     role="menuitem"
@@ -1272,11 +1274,11 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
   function handleTypeChange(type: string) {
     if (!editingProject) return;
     let rt = 'none'; let port = 0;
-    if (['next', 'nuxt', 'astro', 'vite'].includes(type)) {
+    if (['next', 'nuxt', 'astro', 'vite', 'laravel_vite'].includes(type)) {
       const hasNode = !!(scanResult?.NodeList && scanResult.NodeList.length > 0) || !!scanResult?.has_global_node;
       const hasBun = !!(scanResult?.BunList && scanResult.BunList.length > 0) || !!scanResult?.has_global_bun;
       rt = hasNode ? 'node' : (hasBun ? 'bun' : 'node');
-      port = 3000;
+      port = (type === 'vite' || type === 'laravel_vite') ? 5173 : (type === 'astro' ? 4321 : 3000);
     }
     else if (type === 'laravel_websocket') { rt = 'php'; port = 6001; }
     else if (type.startsWith('python')) { rt = 'python'; port = 8000; }
@@ -1290,7 +1292,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
       : rt === 'php'
         ? scanResult?.PHPList?.[0]?.Version
         : scanResult?.NodeList?.[0]?.Version;
-    const defaultPhpVersion = type === 'laravel_websocket' && !editingProject.php_version
+    const defaultPhpVersion = (type === 'laravel_websocket' || type === 'laravel_vite') && !editingProject.php_version
       ? (scanResult?.PHPList?.[0]?.MajorMin || '')
       : editingProject.php_version;
     setEditingProject({ ...editingProject, type, php_version: defaultPhpVersion, runtime_type: finalRt, runtime_port: port, runtime_version: defaultVersion, use_wincmp_bin: shouldDefaultUseWinCMPBin(rt) });
