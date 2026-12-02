@@ -309,6 +309,21 @@ html[data-theme="sketch"] .btn-custom-hover:hover:not(:disabled) {
   color: #ffffff !important;
 }
 
+/* 2.5. 虛線新增按鈕 (Dashed Add Button) */
+.btn-dashed-add {
+  background-color: transparent;
+  border: 1px dashed var(--border);
+  color: var(--status-info);
+  border-radius: var(--radius-md);
+  transition: all var(--motion-fast) var(--ease-standard);
+  cursor: pointer;
+}
+
+.btn-dashed-add:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--status-info);
+}
+
 /* 3. 主按鈕 (Accent / Primary Buttons) */
 button[style*="var(--accent)"]:not(:disabled):not(.log-tab-btn):not(.log-action-btn):not(.db-list-item-btn):hover,
 .version-update-btn:not(:disabled):hover {

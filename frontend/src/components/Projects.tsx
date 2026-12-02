@@ -1108,11 +1108,30 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                           <div key={dIdx} className="flex gap-2">
                             <input type="text" value={dom} onChange={(e) => handleDomainChange(dIdx, e.target.value)} placeholder={t("例如: my-site.test")} className="flex-1" style={inputStyle} />
                             {editingProject.domains.length > 1 && (
-                              <button onClick={() => handleRemoveDomain(dIdx)} className="btn-danger-hover px-3 py-2 font-semibold transition" style={{ background: 'var(--status-error-bg)', color: 'var(--status-error)', border: '1px solid var(--status-error-bg)', borderRadius: 'var(--radius-md)' }}>{t("移除")}</button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveDomain(dIdx)}
+                                className="btn-danger-hover px-3 py-2 font-semibold transition cursor-pointer shrink-0"
+                                style={{
+                                  background: 'transparent',
+                                  color: 'var(--status-error)',
+                                  border: '1px solid var(--border)',
+                                  borderRadius: 'var(--radius-md)'
+                                }}
+                              >
+                                {t("移除")}
+                              </button>
                             )}
                           </div>
                         ))}
-                        <button onClick={handleAddDomain} className="text-[11px] font-semibold flex items-center gap-1 transition" style={{ color: 'var(--status-info)' }}>{t("+ 新增別名網域")}</button>
+                        <button
+                          type="button"
+                          onClick={handleAddDomain}
+                          className="btn-dashed-add w-full py-2 px-3 text-[11px] font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <Plus size={13} className="shrink-0" />
+                          <span>{t("+ 新增別名網域").replace(/^\+\s*/, '')}</span>
+                        </button>
                         <div className="text-[10px] italic mt-0.5" style={{ color: 'var(--meta)' }}>* {t("不可包含底線(_)、埠號(:)或路徑(/)，僅限英數字、連字號(-)與點(.)")}</div>
                       </div>
                     </div>
