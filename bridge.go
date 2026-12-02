@@ -583,7 +583,11 @@ func (a *App) StartProjectRuntime(projectName string) error {
 		// 為了讓自訂指令也能使用內建的 php/node/bun
 		if proj.UseWinCMPBin {
 			if proj.Type == preset.TypeLaravelWebSocket {
-				exePath = a.resolveBundledPHPExe(proj.RuntimeVersion)
+				phpVer := proj.PHPVersion
+				if phpVer == "" {
+					phpVer = proj.RuntimeVersion
+				}
+				exePath = a.resolveBundledPHPExe(phpVer)
 			}
 			if exePath == "" && hasNode {
 				for _, n := range a.scanRes.NodeList {
@@ -611,7 +615,11 @@ func (a *App) StartProjectRuntime(projectName string) error {
 
 	if proj.UseWinCMPBin {
 		if resolvedRT == "php" {
-			exePath = a.resolveBundledPHPExe(proj.RuntimeVersion)
+			phpVer := proj.PHPVersion
+			if phpVer == "" {
+				phpVer = proj.RuntimeVersion
+			}
+			exePath = a.resolveBundledPHPExe(phpVer)
 		} else if resolvedRT == "node" {
 			for _, n := range a.scanRes.NodeList {
 				if n.Version == proj.RuntimeVersion {
@@ -1615,23 +1623,40 @@ func (a *App) buildCaddyfileContent(proj config.ProjectConfig) (string, error) {
 
 	content += "\timport common_dev\n"
 
-	if preset.IsRuntimeProject(proj.Type) {
+	appendStaticPHPDirectives := func(indent string) {
+		root := a.appCfg.GetProjectRoot(proj, a.baseDir)
+		root = strings.ReplaceAll(root, "\\", "/")
+		content += fmt.Sprintf("%sroot * %s\n", indent, root)
+
+		if proj.PHPVersion != "" {
+			phpVerStr := strings.ReplaceAll(proj.PHPVersion, ".", "")
+			content += fmt.Sprintf("%simport php%s\n", indent, phpVerStr)
+		}
+
+		content += fmt.Sprintf("%simport static_site\n", indent)
+	}
+
+	if proj.Type == preset.TypeLaravelWebSocket {
+		port := proj.RuntimePort
+		if port == 0 {
+			port = preset.GetPreset(proj.Type).DefaultPort
+			if port == 0 {
+				port = 6001
+			}
+		}
+		content += fmt.Sprintf("\thandle /app/* {\n\t\treverse_proxy 127.0.0.1:%d\n\t}\n", port)
+		content += fmt.Sprintf("\thandle /apps/* {\n\t\treverse_proxy 127.0.0.1:%d\n\t}\n", port)
+		content += "\thandle {\n"
+		appendStaticPHPDirectives("\t\t")
+		content += "\t}\n"
+	} else if preset.IsRuntimeProject(proj.Type) {
 		port := proj.RuntimePort
 		if port == 0 {
 			port = 3000
 		}
 		content += fmt.Sprintf("\treverse_proxy localhost:%d\n", port)
 	} else {
-		root := a.appCfg.GetProjectRoot(proj, a.baseDir)
-		root = strings.ReplaceAll(root, "\\", "/")
-		content += fmt.Sprintf("\troot * %s\n", root)
-
-		if proj.PHPVersion != "" {
-			phpVerStr := strings.ReplaceAll(proj.PHPVersion, ".", "")
-			content += fmt.Sprintf("\timport php%s\n", phpVerStr)
-		}
-
-		content += "\timport static_site\n"
+		appendStaticPHPDirectives("\t")
 	}
 	content += "}\n"
 	return content, nil

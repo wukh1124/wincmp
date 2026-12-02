@@ -530,7 +530,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
     if (cleanProj.type === 'custom') {
       cleanProj.runtime_type = 'custom';
     }
-    if (cleanProj.type !== 'laravel' && cleanProj.type !== 'php') cleanProj.php_version = '';
+    if (cleanProj.type !== 'laravel' && cleanProj.type !== 'php' && cleanProj.type !== 'laravel_websocket') cleanProj.php_version = '';
     cleanProj.domains = cleanProj.domains.filter(d => d.trim() !== "");
     if (cleanProj.domains.length === 0) cleanProj.domains = [`local-${cleanProj.name.toLowerCase().replace(/_/g, '-')}.test`];
     const domainRegex = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
@@ -744,7 +744,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                           <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--status-info-bg)', color: 'var(--status-info)', border: '1px solid var(--status-info-bg)' }}>
                             {projectTypes.find(t => t.value === proj.type)?.label || proj.type}
                           </span>
-                          {(proj.type === 'laravel' || proj.type === 'php') && proj.php_version && (
+                          {(proj.type === 'laravel' || proj.type === 'php' || proj.type === 'laravel_websocket') && proj.php_version && (
                             <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--status-ok-bg)', color: 'var(--status-ok)', border: '1px solid var(--status-ok-bg)' }}>
                               PHP {proj.php_version}
                             </span>
@@ -957,10 +957,23 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                         </div>
                       </div>
 
-                      {(editingProject.type === 'laravel' || editingProject.type === 'php') && (
+                      {(editingProject.type === 'laravel' || editingProject.type === 'php' || editingProject.type === 'laravel_websocket') && (
                         <div className="space-y-1.5">
                           <label style={labelStyle}>{t("PHP 執行版本")}</label>
-                          <select value={editingProject.php_version} onChange={(e) => setEditingProject({ ...editingProject, php_version: e.target.value })} className="w-full cursor-pointer font-semibold" style={inputStyle}>
+                          <select
+                            value={editingProject.php_version}
+                            onChange={(e) => {
+                              const newPhpVer = e.target.value;
+                              const matched = scanResult?.PHPList?.find((p: any) => p.MajorMin === newPhpVer);
+                              setEditingProject({
+                                ...editingProject,
+                                php_version: newPhpVer,
+                                ...(editingProject.type === 'laravel_websocket' && matched ? { runtime_version: matched.Version } : {}),
+                              });
+                            }}
+                            className="w-full cursor-pointer font-semibold"
+                            style={inputStyle}
+                          >
                             <option value="">{t("請選擇對應 PHP 版本...")}</option>
                             {scanResult?.PHPList?.map((p: any) => <option key={p.MajorMin} value={p.MajorMin}>PHP {p.MajorMin} ({t("偵測到")} {p.Version})</option>)}
                           </select>
@@ -1018,7 +1031,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                                   </div>
                                 </div>
                               </div>
-                              {editingProject.use_wincmp_bin && (
+                              {editingProject.use_wincmp_bin && !(editingProject.type === 'laravel_websocket' && editingProject.runtime_type === 'php') && (
                                 <div className="space-y-1">
                                   <label style={labelStyle}>{t("選擇內建版本")}</label>
                                   <select value={editingProject.runtime_version || ''} onChange={(e) => setEditingProject({ ...editingProject, runtime_version: e.target.value })} className="w-full text-[11px] cursor-pointer" style={inputStyle}>
@@ -1188,7 +1201,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
                   <Terminal size={13} className="shrink-0" style={{ color: 'var(--status-info)' }} />
                   <span>{t("開啟專案終端")}</span>
                 </button>
-                {(targetProj.type === 'laravel' || targetProj.type === 'php') && (
+                {(targetProj.type === 'laravel' || targetProj.type === 'php' || targetProj.type === 'laravel_websocket') && (
                   <button
                     type="button"
                     role="menuitem"
@@ -1277,6 +1290,9 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
       : rt === 'php'
         ? scanResult?.PHPList?.[0]?.Version
         : scanResult?.NodeList?.[0]?.Version;
-    setEditingProject({ ...editingProject, type, runtime_type: finalRt, runtime_port: port, runtime_version: defaultVersion, use_wincmp_bin: shouldDefaultUseWinCMPBin(rt) });
+    const defaultPhpVersion = type === 'laravel_websocket' && !editingProject.php_version
+      ? (scanResult?.PHPList?.[0]?.MajorMin || '')
+      : editingProject.php_version;
+    setEditingProject({ ...editingProject, type, php_version: defaultPhpVersion, runtime_type: finalRt, runtime_port: port, runtime_version: defaultVersion, use_wincmp_bin: shouldDefaultUseWinCMPBin(rt) });
   }
 }

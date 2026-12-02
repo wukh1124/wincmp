@@ -294,8 +294,8 @@ func (c *WincmpConfig) Save(path string) error {
 		c.Projects[i].NodeVersion = ""
 		c.Projects[i].UseEnvBin = false
 
-		// 只有 laravel 和 php 專案才可以有 php_version，其他清空
-		if c.Projects[i].Type != "laravel" && c.Projects[i].Type != "php" {
+		// 只有 laravel、laravel_websocket 和 php 專案才可以有 php_version，其他清空
+		if c.Projects[i].Type != "laravel" && c.Projects[i].Type != "laravel_websocket" && c.Projects[i].Type != "php" {
 			c.Projects[i].PHPVersion = ""
 		}
 	}
@@ -368,7 +368,7 @@ func (c *WincmpConfig) GetProjectRoot(project ProjectConfig, baseDir string) str
 		root = filepath.Join(wwwDir, project.Name)
 	}
 
-	if project.Type == "laravel" {
+	if project.Type == "laravel" || project.Type == "laravel_websocket" {
 		cleanedBase := filepath.Base(filepath.Clean(root))
 		if cleanedBase != "public" {
 			root = filepath.Join(root, "public")

@@ -426,6 +426,18 @@ func (m *Manager) StartRuntime(project config.ProjectConfig, mode string, exePat
 					}
 				}
 			}
+			// 若執行內建 PHP CLI，必須注入 PHPRC 以載入 WinCMP 的 php.ini 與擴充模組（如 curl/openssl）
+			if project.RuntimeType == "php" || strings.EqualFold(filepath.Base(exePath), "php.exe") {
+				if phprcDir := config.PreparePHPCLIRuntimeDir(m.baseDir, binDir); phprcDir != "" {
+					filtered := make([]string, 0, len(env)+1)
+					for _, e := range env {
+						if !strings.HasPrefix(strings.ToUpper(e), "PHPRC=") {
+							filtered = append(filtered, e)
+						}
+					}
+					env = append(filtered, "PHPRC="+phprcDir)
+				}
+			}
 		}
 	}
 

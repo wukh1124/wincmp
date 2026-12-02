@@ -420,3 +420,48 @@ func TestConfigSaveAtomic(t *testing.T) {
 	}
 }
 
+func TestSaveLoad_LaravelWebSocketPreservesPHPVersion(t *testing.T) {
+	baseDir := t.TempDir()
+	cfgPath := filepath.Join(baseDir, "conf", "wincmp.json")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0755); err != nil {
+		t.Fatalf("建立 conf 目錄失敗: %v", err)
+	}
+
+	cfg := &WincmpConfig{
+		Global: GlobalConfig{
+			Language: "zh-TW",
+			Theme:    "sketch",
+			FontSize: "small",
+		},
+		Projects: []ProjectConfig{
+			{
+				Name:        "pg-socket",
+				Type:        "laravel_websocket",
+				RuntimeType: "php",
+				RuntimePort: 6001,
+				PHPVersion:  "8.2",
+				Enabled:     true,
+			},
+		},
+	}
+
+	if err := cfg.Save(cfgPath); err != nil {
+		t.Fatalf("Save 失敗: %v", err)
+	}
+
+	loaded, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load 失敗: %v", err)
+	}
+	if len(loaded.Projects) != 1 {
+		t.Fatalf("預期 1 個專案, 實際 %d", len(loaded.Projects))
+	}
+	p := loaded.Projects[0]
+	if p.PHPVersion != "8.2" {
+		t.Errorf("預期 PHPVersion 保留為 8.2, 實際 %q", p.PHPVersion)
+	}
+	if p.RuntimeType != "php" || p.RuntimePort != 6001 {
+		t.Errorf("預期 RuntimeType=php 且 RuntimePort=6001, 實際 %s / %d", p.RuntimeType, p.RuntimePort)
+	}
+}
+
