@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Home, Folder, Database, Settings as SettingsIcon, Terminal, Cpu, HardDrive, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Shield, ShieldAlert, Download, Palette, Languages, Type, Lightbulb } from 'lucide-react';
+import { Home, Folder, Database, Settings as SettingsIcon, Terminal, Cpu, HardDrive, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Shield, ShieldAlert, Download, Palette, Languages, Type, Lightbulb, BookOpen, ExternalLink } from 'lucide-react';
 import Dashboard from './components/Dashboard';
 import Projects from './components/Projects';
 import DBExplorer from './components/DBExplorer';
@@ -7,11 +7,12 @@ import Settings from './components/Settings';
 import ResourceMonitor from './components/ResourceMonitor';
 import TerminalLogs from './components/TerminalLogs';
 import VersionUpdate from './components/VersionUpdate';
-import { EventsOn } from '../wailsjs/runtime/runtime';
+import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import { GetAppVersion, IsAdmin, GetConfig, SaveConfig, SaveQuickSettings, ShowMainWindow } from '../wailsjs/go/main/App';
 import logo from './assets/images/icon.svg';
 import { t, setLanguage, useLanguage, getLanguage } from './i18n';
 import { useTheme, THEMES } from './components/ThemeContext';
+import { DOCS_URL } from './links';
 
 
 // 防抖儲存主題、語言與字體大小設定的定時器
@@ -717,6 +718,18 @@ export default function App() {
             </div>
             <div className="h-3 w-[1px]" style={{ background: 'var(--border)' }} />
             <span className="text-[10px] font-semibold tracking-wide" style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{appVersion}</span>
+            <div className="h-3 w-[1px]" style={{ background: 'var(--border)' }} />
+            <button
+              type="button"
+              onClick={() => BrowserOpenURL(DOCS_URL)}
+              className="inline-flex items-center gap-1 text-xs font-semibold transition-opacity hover:opacity-80"
+              style={{ color: 'var(--status-info)' }}
+              title={t("開啟 WinCMP 使用文檔")}
+            >
+              <BookOpen size={12} />
+              <span>{t("使用文檔")}</span>
+              <ExternalLink size={11} />
+            </button>
           </div>
         </header>
 

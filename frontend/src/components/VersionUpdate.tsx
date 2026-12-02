@@ -3,6 +3,7 @@ import { ArrowUpCircle, Info, ShieldAlert, Check, RefreshCw, Sparkles, ExternalL
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { t, useLanguage } from '../i18n';
 import { updateStore, UpdateState } from './updateStore';
+import { RELEASES_URL } from '../links';
 
 // 輕量級 Regex Markdown 渲染器
 function renderMarkdown(md: string): string {
@@ -114,7 +115,7 @@ export default function VersionUpdate() {
   };
 
   const publishedDate = releaseInfo ? formatLocalDate(releaseInfo.published_at) : '';
-  const releaseRepoUrl = 'https://github.com/wukh1124/wincmp/releases/latest';
+  const releaseRepoUrl = RELEASES_URL;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">

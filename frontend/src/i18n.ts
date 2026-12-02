@@ -558,6 +558,9 @@ export const enTranslations: Record<string, string> = {
   "本機 %s 高於官方最新 %s": "Local %s is ahead of official %s",
   "官方最新": "Official Latest",
   "在 GitHub 查看": "View on GitHub",
+  "使用文檔": "Docs",
+  "開啟 WinCMP 使用文檔": "Open WinCMP Documentation",
+  "快速上手指南": "Quick Start Guide",
 
   // Theme Settings
   "外觀主題 (Theme)": "Appearance Theme",

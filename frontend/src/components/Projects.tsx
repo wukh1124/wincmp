@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Play, Square, Plus, Edit, FolderOpen, Link, Check, X, Shield, Settings, Trash2, Copy, Globe, Terminal, HelpCircle, GripVertical, Lightbulb, Lock, MoreHorizontal, Package } from 'lucide-react';
+import { Play, Square, Plus, Edit, FolderOpen, Link, Check, X, Shield, Settings, Trash2, Copy, Globe, Terminal, HelpCircle, GripVertical, Lightbulb, Lock, MoreHorizontal, Package, BookOpen, ExternalLink } from 'lucide-react';
 import ProjectTerminal from './ProjectTerminal';
 import ComposerModal from './ComposerModal';
 import {
@@ -9,8 +9,9 @@ import {
   OpenFolder, SelectFolder, DetectProjectPath, OpenProjectCaddyfile,
   GetDefaultCommandTemplate, GetPortOccupiedProcess, KillProcessByPort
 } from '../../wailsjs/go/main/App';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { EventsOn, BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { t, useLanguage } from '../i18n';
+import { DOCS_URL } from '../links';
 
 interface Project {
   name: string;
@@ -838,9 +839,21 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
         ) : (
           <div className="p-12 text-center space-y-3 select-none" style={{ color: 'var(--muted)' }}>
             <div className="text-xs">{t("目前尚未加入任何開發專案喔！")}</div>
-            <button onClick={() => handleOpenEditModal(null, null)} className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition" style={{ background: 'var(--status-info)', color: '#fff' }}>
-              {t("快速新增首個專案")}
-            </button>
+            <div className="flex items-center justify-center gap-2.5">
+              <button onClick={() => handleOpenEditModal(null, null)} className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition" style={{ background: 'var(--status-info)', color: '#fff' }}>
+                {t("快速新增首個專案")}
+              </button>
+              <button
+                type="button"
+                onClick={() => BrowserOpenURL(DOCS_URL)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition hover:opacity-85"
+                style={{ borderColor: 'var(--border)', background: 'var(--card)', color: 'var(--fg-2)' }}
+              >
+                <BookOpen size={13} />
+                <span>{t("快速上手指南")}</span>
+                <ExternalLink size={11} />
+              </button>
+            </div>
           </div>
         )}
       </div>
