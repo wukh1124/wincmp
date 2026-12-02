@@ -154,6 +154,10 @@ export function RedisScanKeys(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['RedisScanKeys'](arg1, arg2, arg3, arg4);
 }
 
+export function RefreshDetailedResources() {
+  return window['go']['main']['App']['RefreshDetailedResources']();
+}
+
 export function ReloadCaddy() {
   return window['go']['main']['App']['ReloadCaddy']();
 }

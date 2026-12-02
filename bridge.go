@@ -37,12 +37,20 @@ import (
 // 1. 設定與服務掃描 API
 // ==========================================
 
-// GetDetailedResources 獲取詳細的 CPU & RAM 監控數據
+// GetDetailedResources 獲取詳細的 CPU & RAM 監控數據（優先複用新鮮快照）
 func (a *App) GetDetailedResources() (resource.DetailedResources, error) {
 	if a.resMonitor == nil {
 		return resource.DetailedResources{}, fmt.Errorf("%s", i18n.T("資源監控器未初始化"))
 	}
 	return a.resMonitor.GetDetailedResourceUsage()
+}
+
+// RefreshDetailedResources 強制穿透快取重新計算詳細的 CPU & RAM 監控數據（含後端冷卻節流）
+func (a *App) RefreshDetailedResources() (resource.DetailedResources, error) {
+	if a.resMonitor == nil {
+		return resource.DetailedResources{}, fmt.Errorf("%s", i18n.T("資源監控器未初始化"))
+	}
+	return a.resMonitor.GetDetailedResourceUsageOpt(true)
 }
 
 // CheckPortConflicts 檢查核心服務端口是否被佔用

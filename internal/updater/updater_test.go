@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"wincmp/internal/updater"
 )
 
@@ -251,5 +252,42 @@ func TestReplaceExecutableFixedName(t *testing.T) {
 			t.Errorf("預期 .old 檔案已還原並移除")
 		}
 	})
+}
+
+func TestCheckNewVersionCacheAndCooldown(t *testing.T) {
+	defer updater.SetCachedReleaseForTest(nil, time.Time{})
+
+	mockInfo := &updater.ReleaseInfo{
+		LatestVersion: "v2.2.0",
+		ReleaseNotes:  "Mock notes",
+	}
+	updater.SetCachedReleaseForTest(mockInfo, time.Now())
+
+	// 1. 非 force 命中快取，並動態比對 currentVersion
+	info, err := updater.CheckNewVersionOpt("v2.1.0", false)
+	if err != nil {
+		t.Fatalf("預期命中快取不應報錯: %v", err)
+	}
+	if !info.HasUpdate || info.LatestVersion != "v2.2.0" {
+		t.Errorf("快取結果異常: %+v", info)
+	}
+
+	// 若本機已是 v2.2.0，應回傳 HasUpdate=false
+	infoSame, err := updater.CheckNewVersionOpt("v2.2.0", false)
+	if err != nil {
+		t.Fatalf("預期命中快取不應報錯: %v", err)
+	}
+	if infoSame.HasUpdate {
+		t.Errorf("同版本不應標記為有更新: %+v", infoSame)
+	}
+
+	// 2. force=true 在 3 秒冷卻期內應直接回傳快取，不發起網路請求
+	infoForce, err := updater.CheckNewVersionOpt("v2.1.0", true)
+	if err != nil {
+		t.Fatalf("冷卻期內 force=true 應回傳快取而不應報錯: %v", err)
+	}
+	if !infoForce.HasUpdate || infoForce.LatestVersion != "v2.2.0" {
+		t.Errorf("冷卻期快取結果異常: %+v", infoForce)
+	}
 }
 

@@ -118,11 +118,31 @@ func GetExpectedSHA256(downloadURL string) string {
 	return ""
 }
 
+const (
+	// cacheTTL 一般自動檢查快取有效時間
+	cacheTTL = 10 * time.Minute
+	// forceCheckCooldown 手動強制檢查的最小冷卻時間，防止連點觸發 GitHub API 速率限制
+	forceCheckCooldown = 3 * time.Second
+)
+
 var (
 	cacheMu       sync.Mutex
 	cachedRelease *ReleaseInfo
 	lastCheckTime time.Time
 )
+
+// SetCachedReleaseForTest 僅供測試注入快取狀態與檢查時間
+func SetCachedReleaseForTest(info *ReleaseInfo, checkedAt time.Time) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	if info == nil {
+		cachedRelease = nil
+	} else {
+		copied := *info
+		cachedRelease = &copied
+	}
+	lastCheckTime = checkedAt
+}
 
 // CheckNewVersion 檢查是否有新版本 (有快取就直接返回快取)
 func CheckNewVersion(currentVersion string) (*ReleaseInfo, error) {
@@ -131,10 +151,14 @@ func CheckNewVersion(currentVersion string) (*ReleaseInfo, error) {
 
 func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error) {
 	cacheMu.Lock()
-	if !force && cachedRelease != nil && time.Since(lastCheckTime) < 10*time.Minute {
-		res := *cachedRelease
-		cacheMu.Unlock()
-		return &res, nil
+	if cachedRelease != nil {
+		elapsed := time.Since(lastCheckTime)
+		if (!force && elapsed < cacheTTL) || (force && elapsed < forceCheckCooldown) {
+			res := *cachedRelease
+			res.HasUpdate = CompareVersions(res.LatestVersion, currentVersion) > 0
+			cacheMu.Unlock()
+			return &res, nil
+		}
 	}
 	cacheMu.Unlock()
 
@@ -201,7 +225,7 @@ func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error)
 		}
 	}
 
-	// 4. 解析對應資產的 SHA-256（若有 checksums.txt 則優先取得）
+	// 4. 並行取得 checksums.txt 與中英文 Release Notes，縮短等待時間
 	var expectedSHA string
 	var checksumURL string
 	for _, asset := range release.Assets {
@@ -212,27 +236,42 @@ func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error)
 		}
 	}
 
+	zhNotesURL := fmt.Sprintf("https://raw.githubusercontent.com/wukh1124/wincmp/main/release_note/%s/release_notes_zh.md", release.TagName)
+	enNotesURL := fmt.Sprintf("https://raw.githubusercontent.com/wukh1124/wincmp/main/release_note/%s/release_notes.md", release.TagName)
+
+	var zhNotes, enNotes string
+	var wg sync.WaitGroup
+
 	if checksumURL != "" && downloadURL != "" {
-		checksumContent := fetchRawContent(client, checksumURL)
-		checksumMap := ParseChecksumsContent(checksumContent)
-		targetFile := filepath.Base(downloadURL)
-		if hash, ok := checksumMap[strings.ToLower(targetFile)]; ok {
-			expectedSHA = hash
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			checksumContent := fetchRawContent(client, checksumURL)
+			checksumMap := ParseChecksumsContent(checksumContent)
+			targetFile := filepath.Base(downloadURL)
+			if hash, ok := checksumMap[strings.ToLower(targetFile)]; ok {
+				expectedSHA = hash
+			}
+		}()
 	}
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		zhNotes = fetchRawContent(client, zhNotesURL)
+	}()
+	go func() {
+		defer wg.Done()
+		enNotes = fetchRawContent(client, enNotesURL)
+	}()
+
+	wg.Wait()
 
 	// Fallback：若無 checksums.txt，嘗試從 Release Body 尋找 64 碼 hex
 	if expectedSHA == "" && downloadURL != "" && release.Body != "" {
 		targetFile := filepath.Base(downloadURL)
 		expectedSHA = extractSHAFromReleaseBody(release.Body, targetFile)
 	}
-
-	// 獲取中英文 Release Notes 內容 (從 raw.githubusercontent.com 下載)
-	zhNotesURL := fmt.Sprintf("https://raw.githubusercontent.com/wukh1124/wincmp/main/release_note/%s/release_notes_zh.md", release.TagName)
-	enNotesURL := fmt.Sprintf("https://raw.githubusercontent.com/wukh1124/wincmp/main/release_note/%s/release_notes.md", release.TagName)
-
-	zhNotes := fetchRawContent(client, zhNotesURL)
-	enNotes := fetchRawContent(client, enNotesURL)
 
 	// fallback
 	if zhNotes == "" {

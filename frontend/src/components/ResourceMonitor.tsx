@@ -1,70 +1,75 @@
 import React, { useState, useEffect } from 'react';
-import { Cpu, HardDrive, Server, Layers, Activity, RefreshCw } from 'lucide-react';
-import { GetDetailedResources } from '../../wailsjs/go/main/App';
+import { Cpu, HardDrive, Server, Layers, RefreshCw, AlertTriangle } from 'lucide-react';
 import { t, useLanguage } from '../i18n';
-
-interface ProcessResource {
-  cpu: number;
-  ram: number;
-}
-
-interface ServiceResource {
-  name: string;
-  cpu: number;
-  ram: number;
-  pids: number[];
-}
-
-interface DetailedResources {
-  systemCpu: number;
-  core: ProcessResource;
-  web: ProcessResource;
-  services: Record<string, ServiceResource>;
-}
+import { resourceStore, ResourceState } from './resourceStore';
 
 export default function ResourceMonitor() {
   useLanguage(); // 訂閱語系變更
-  const [data, setData] = useState<DetailedResources | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const fetchResources = async (silent = false) => {
-    if (!silent) setIsRefreshing(true);
-    try {
-      const res = await GetDetailedResources();
-      if (res) {
-        setData(res);
-        setError(null);
-      }
-    } catch (err: any) {
-      console.error('獲取資源監控明細失敗:', err);
-      setError(String(err));
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
-  };
+  const [state, setState] = useState<ResourceState>(() => resourceStore.getState());
 
   useEffect(() => {
-    // 首次載入
-    fetchResources();
+    const unsubscribe = resourceStore.subscribe(setState);
+    // 首次進入優先讀取後端新鮮快照（靜默，不觸發手動整理按鈕動畫）
+    resourceStore.fetchSilent();
 
     // 定時輪詢 (每 2 秒)
     const timer = setInterval(() => {
-      fetchResources(true);
+      resourceStore.fetchSilent();
     }, 2000);
 
     return () => {
+      unsubscribe();
       clearInterval(timer);
     };
   }, []);
 
-  if (loading) {
+  const { data, loading, error, isRefreshing } = state;
+
+  if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 select-none" style={{ color: 'var(--muted)' }}>
-        <RefreshCw size={24} className="animate-spin" style={{ color: 'var(--accent)' }} />
-        <span className="text-xs font-semibold">{t("正在載入系統與服務資源數據...")}</span>
+      <div className="p-6 overflow-y-auto h-full space-y-6 select-none animate-pulse">
+        {/* 標頭骨架 */}
+        <div className="flex justify-between items-center">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-xl font-bold tracking-tight" style={{ color: 'var(--fg)' }}>{t("資源監控")}</h1>
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>
+              {t("即時監控系統總體、主程式、Web 視窗介面及各背景服務的 CPU 與 RAM 使用狀況")}
+            </p>
+          </div>
+          <div className="h-9 w-24 rounded-lg" style={{ background: 'var(--card)', border: '1px solid var(--border)' }} />
+        </div>
+
+        {/* 總覽卡骨架 */}
+        <div className="rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+          <div className="space-y-2.5">
+            <div className="h-4 w-40 rounded" style={{ background: 'var(--bg-deep)' }} />
+            <div className="h-2.5 w-full rounded-full" style={{ background: 'var(--bg-deep)' }} />
+          </div>
+          <div className="space-y-2.5">
+            <div className="h-4 w-44 rounded" style={{ background: 'var(--bg-deep)' }} />
+            <div className="h-2.5 w-full rounded-full" style={{ background: 'var(--bg-deep)' }} />
+          </div>
+        </div>
+
+        {/* 核心與介面卡片骨架 */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {[0, 1].map((idx) => (
+            <div key={idx} className="rounded-xl p-5 space-y-5" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg" style={{ background: 'var(--bg-deep)' }} />
+                <div className="space-y-2">
+                  <div className="h-4 w-36 rounded" style={{ background: 'var(--bg-deep)' }} />
+                  <div className="h-2.5 w-24 rounded" style={{ background: 'var(--bg-deep)' }} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="h-8 rounded" style={{ background: 'var(--bg-deep)' }} />
+                <div className="h-8 rounded" style={{ background: 'var(--bg-deep)' }} />
+              </div>
+              <div className="h-1.5 w-full rounded-full" style={{ background: 'var(--bg-deep)' }} />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -76,17 +81,16 @@ export default function ResourceMonitor() {
           className="rounded-xl p-6 inline-block max-w-md"
           style={{ background: 'var(--status-error-bg)', border: '1px solid color-mix(in srgb, var(--status-error) 20%, transparent)' }}
         >
-          <span className="font-bold block mb-2" style={{ color: 'var(--status-error)' }}>
-            ⚠️ {t("載入資源監控失敗")}
+          <span className="font-bold flex items-center justify-center gap-1.5 mb-2" style={{ color: 'var(--status-error)' }}>
+            <AlertTriangle size={16} />
+            <span>{t("載入資源監控失敗")}</span>
           </span>
           <span className="text-xs block break-all font-mono mb-4" style={{ color: 'color-mix(in srgb, var(--status-error) 80%, transparent)' }}>
             {error}
           </span>
           <button
-            onClick={() => {
-              setLoading(true);
-              fetchResources();
-            }}
+            onClick={() => resourceStore.manualRefresh()}
+            disabled={isRefreshing}
             className="px-4 py-2 rounded-lg text-xs font-semibold transition"
             style={{ background: 'var(--status-error)', color: 'var(--accent-on)' }}
           >
@@ -124,7 +128,7 @@ export default function ResourceMonitor() {
           </p>
         </div>
         <button
-          onClick={() => fetchResources()}
+          onClick={() => resourceStore.manualRefresh()}
           disabled={isRefreshing}
           className={`px-3 py-2 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition duration-200 ${isRefreshing ? 'opacity-50' : ''}`}
           style={{

@@ -550,6 +550,14 @@ export const enTranslations: Record<string, string> = {
   "新版本更新說明": "New Version Release Notes",
   "提示：如果因防毒軟體攔截或系統權限不足導致自動更新失敗，建議您前往 GitHub 手動下載最新版本的 ZIP 壓縮包，解壓覆蓋即可。": "Tip: If auto-update fails due to antivirus blocking or insufficient permissions, we recommend downloading the latest ZIP package from GitHub and replacing it manually.",
   "手動下載 ZIP 更新": "Manual ZIP Download",
+  "目前已是最新版本": "You are on the latest version",
+  "開發預覽版本": "Development Preview",
+  "有新版本可更新：%s": "Update available: %s",
+  "最新發布 %s · %s": "Latest release %s · %s",
+  "目前 %s -> 最新 %s · %s": "Current %s -> Latest %s · %s",
+  "本機 %s 高於官方最新 %s": "Local %s is ahead of official %s",
+  "官方最新": "Official Latest",
+  "在 GitHub 查看": "View on GitHub",
 
   // Theme Settings
   "外觀主題 (Theme)": "Appearance Theme",

@@ -85,6 +85,8 @@ export function RedisPing():Promise<boolean>;
 
 export function RedisScanKeys(arg1:number,arg2:number,arg3:string,arg4:number):Promise<main.RedisScanResult>;
 
+export function RefreshDetailedResources():Promise<resource.DetailedResources>;
+
 export function ReloadCaddy():Promise<void>;
 
 export function RemoveStalePHPPatch(arg1:string):Promise<void>;

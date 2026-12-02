@@ -43,7 +43,21 @@ type Monitor struct {
 	cachedWebPIDs    []int
 	cachedWebProcs   []*process.Process
 	lastWebPIDUpdate time.Time
+
+	// 快照快取：由背景輪詢與詳細查詢共用，避免重複掃描進程
+	snapshotMu       sync.RWMutex
+	lastDetailed     *DetailedResources
+	lastTotalCPU     float64
+	lastTotalRAM     uint64
+	lastSnapshotTime time.Time
 }
+
+const (
+	// snapshotFreshTTL 背景每 2 秒輪詢一次，2.2 秒內視為新鮮快照可直接複用
+	snapshotFreshTTL = 2200 * time.Millisecond
+	// forceSnapshotCooldown 手動強制整理的最小冷卻時間，避免連點造成過度系統進程掃描
+	forceSnapshotCooldown = 1 * time.Second
+)
 
 func NewAppResourceMonitor(procMgr interface{}) *Monitor {
 	pid := os.Getpid()
@@ -216,117 +230,13 @@ func (m *Monitor) FetchStackBreakdown(ramStr, cpuStr string) string {
 }
 
 // GetCPUAndRAM 獲取當前開發環境整體的 CPU 佔用與 RAM 總佔用 (含核心、Web視窗、各子服務的總合)
+// 同時會順便更新 DetailedResources 快照供資源監控頁面直接複用，避免重複掃描進程。
 func (m *Monitor) GetCPUAndRAM() (totalCPU float64, totalRAM uint64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// 1. 計算主程式 CPUPercent 與 RAM
-	var coreCPU float64
-	var coreRAM uint64
-	if m.proc != nil {
-		if cpu, err := m.proc.CPUPercent(); err == nil {
-			normalized := cpu / float64(m.cpuCount)
-			normalized = math.Round(normalized*10) / 10
-			if normalized < 0 {
-				normalized = 0
-			} else if normalized > 100 {
-				normalized = 100
-			}
-			coreCPU = normalized
-		}
-
-		if memInfo, err := m.proc.MemoryInfo(); err == nil {
-			coreRAM = memInfo.RSS / 1024 / 1024
-		}
-	}
-	totalCPU += coreCPU
-	totalRAM += coreRAM
-
-	// 2. 獲取所有運行服務 PID 列表
-	var currentSvcPIDs []int
-	pm, hasPM := m.procMgr.(interface {
-		GetAllPIDs() []int
-		GetServiceBreakdown() []procmgr.ServiceInfo
-	})
-
-	if hasPM {
-		currentSvcPIDs = pm.GetAllPIDs()
-	}
-
-	// 3. Web 視窗介面 (WebView2) CPU & RAM 佔用
-	// WebView2 進程為主進程之子進程，且不屬於已被註冊的服務
-	if time.Since(m.lastWebPIDUpdate) > 5*time.Second {
-		var webPIDs []int
-		if procs, err := process.Processes(); err == nil {
-			for _, p := range procs {
-				ppid, err := p.Ppid()
-				if err == nil && ppid == int32(m.pid) {
-					pidVal := int(p.Pid)
-					isService := false
-					for _, svcPID := range currentSvcPIDs {
-						if pidVal == svcPID {
-							isService = true
-							break
-						}
-					}
-					if !isService {
-						webPIDs = append(webPIDs, pidVal)
-					}
-				}
-			}
-		}
-		m.cachedWebPIDs = webPIDs
-		m.cachedWebProcs = make([]*process.Process, 0, len(webPIDs))
-		for _, pid := range webPIDs {
-			if p, err := process.NewProcess(int32(pid)); err == nil {
-				m.cachedWebProcs = append(m.cachedWebProcs, p)
-			}
-		}
-		m.lastWebPIDUpdate = time.Now()
-	}
-
-	var webCPU float64
-	var webRAM uint64
-	for _, p := range m.cachedWebProcs {
-		if cpuPct, err := p.CPUPercent(); err == nil {
-			normalized := cpuPct / float64(m.cpuCount)
-			webCPU += normalized
-		}
-		if memInfo, err := p.MemoryInfo(); err == nil {
-			webRAM += memInfo.RSS
-		}
-	}
-	totalCPU += webCPU
-	totalRAM += webRAM / 1024 / 1024
-
-	// 4. 各依賴服務（Caddy, MariaDB, PHP 等）各自的 CPU & RAM
-	if hasPM {
-		services := pm.GetServiceBreakdown()
-		for _, svc := range services {
-			var svcCPU float64
-			var svcRAM uint64
-			for _, pid := range svc.PIDs {
-				if pid <= 0 {
-					continue
-				}
-				if p, err := process.NewProcess(int32(pid)); err == nil {
-					if cpuPct, err := p.CPUPercent(); err == nil {
-						normalized := cpuPct / float64(m.cpuCount)
-						svcCPU += normalized
-					}
-					if memInfo, err := p.MemoryInfo(); err == nil {
-						svcRAM += memInfo.RSS
-					}
-				}
-			}
-			totalCPU += svcCPU
-			totalRAM += svcRAM / 1024 / 1024
-		}
-	}
-
-	// 進行最後的小數點四捨五入
-	totalCPU = math.Round(totalCPU*10) / 10
-	return
+	_, totalCPU, totalRAM = m.collectAndCacheLocked()
+	return totalCPU, totalRAM
 }
 
 type DetailedResources struct {
@@ -348,13 +258,70 @@ type ServiceResource struct {
 	PIDs []int   `json:"pids"`
 }
 
+func cloneDetailedResources(src *DetailedResources) DetailedResources {
+	if src == nil {
+		return DetailedResources{Services: make(map[string]ServiceResource)}
+	}
+	out := DetailedResources{
+		SystemCPU: src.SystemCPU,
+		Core:      src.Core,
+		Web:       src.Web,
+		Services:  make(map[string]ServiceResource, len(src.Services)),
+	}
+	for k, v := range src.Services {
+		pidsCopy := make([]int, len(v.PIDs))
+		copy(pidsCopy, v.PIDs)
+		v.PIDs = pidsCopy
+		out.Services[k] = v
+	}
+	return out
+}
+
 // GetDetailedResourceUsage 獲取當前系統 CPU、WinCMP 核心、WebView2 介面及各運行服務的 CPU & RAM 佔用明細
+// 預設優先複用背景剛計算好的新鮮快照，實現頁面秒開。
 func (m *Monitor) GetDetailedResourceUsage() (DetailedResources, error) {
-	var dr DetailedResources
-	dr.Services = make(map[string]ServiceResource)
+	return m.GetDetailedResourceUsageOpt(false)
+}
+
+// GetDetailedResourceUsageOpt 支援強制穿透快取重算，並內建冷卻節流防止過度掃描
+func (m *Monitor) GetDetailedResourceUsageOpt(force bool) (DetailedResources, error) {
+	m.snapshotMu.RLock()
+	if m.lastDetailed != nil {
+		elapsed := time.Since(m.lastSnapshotTime)
+		if (!force && elapsed < snapshotFreshTTL) || (force && elapsed < forceSnapshotCooldown) {
+			cached := cloneDetailedResources(m.lastDetailed)
+			m.snapshotMu.RUnlock()
+			return cached, nil
+		}
+	}
+	m.snapshotMu.RUnlock()
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
+	// Double-check：避免併發請求重複重算
+	m.snapshotMu.RLock()
+	if m.lastDetailed != nil {
+		elapsed := time.Since(m.lastSnapshotTime)
+		if (!force && elapsed < snapshotFreshTTL) || (force && elapsed < forceSnapshotCooldown) {
+			cached := cloneDetailedResources(m.lastDetailed)
+			m.snapshotMu.RUnlock()
+			return cached, nil
+		}
+	}
+	m.snapshotMu.RUnlock()
+
+	dr, _, _ := m.collectAndCacheLocked()
+	return dr, nil
+}
+
+// collectAndCacheLocked 統一計算詳細資源與總體資源並更新快照（呼叫端須持有 m.mu）
+func (m *Monitor) collectAndCacheLocked() (DetailedResources, float64, uint64) {
+	var dr DetailedResources
+	dr.Services = make(map[string]ServiceResource)
+
+	var totalCPU float64
+	var totalRAM uint64
 
 	// 1. 系統總體 CPU 佔用率
 	percent, err := cpu.Percent(0, false)
@@ -378,6 +345,8 @@ func (m *Monitor) GetDetailedResourceUsage() (DetailedResources, error) {
 			dr.Core.RAM = memInfo.RSS / 1024 / 1024
 		}
 	}
+	totalCPU += dr.Core.CPU
+	totalRAM += dr.Core.RAM
 
 	// 3. 獲取所有運行服務 PID 列表
 	var currentSvcPIDs []int
@@ -436,6 +405,8 @@ func (m *Monitor) GetDetailedResourceUsage() (DetailedResources, error) {
 	}
 	dr.Web.CPU = math.Round(webCPU*10) / 10
 	dr.Web.RAM = webRAM / 1024 / 1024
+	totalCPU += webCPU
+	totalRAM += dr.Web.RAM
 
 	// 5. 各依賴服務（Caddy, MariaDB, PHP 等）各自的 CPU & RAM
 	if hasPM {
@@ -457,16 +428,33 @@ func (m *Monitor) GetDetailedResourceUsage() (DetailedResources, error) {
 					}
 				}
 			}
+			svcRAMMB := svcRAM / 1024 / 1024
+			totalCPU += svcCPU
+			totalRAM += svcRAMMB
+
+			pidsCopy := make([]int, len(svc.PIDs))
+			copy(pidsCopy, svc.PIDs)
 			dr.Services[svc.Key] = ServiceResource{
 				Name: svc.Name,
 				CPU:  math.Round(svcCPU*10) / 10,
-				RAM:  svcRAM / 1024 / 1024,
-				PIDs: svc.PIDs,
+				RAM:  svcRAMMB,
+				PIDs: pidsCopy,
 			}
 		}
 	}
 
-	return dr, nil
+	totalCPU = math.Round(totalCPU*10) / 10
+
+	// 寫入快照供後續查詢複用
+	snapshotCopy := cloneDetailedResources(&dr)
+	m.snapshotMu.Lock()
+	m.lastDetailed = &snapshotCopy
+	m.lastTotalCPU = totalCPU
+	m.lastTotalRAM = totalRAM
+	m.lastSnapshotTime = time.Now()
+	m.snapshotMu.Unlock()
+
+	return dr, totalCPU, totalRAM
 }
 
 
