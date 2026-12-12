@@ -1,14 +1,18 @@
 package process
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"wincmp/internal/config"
 	"wincmp/internal/i18n"
@@ -51,25 +55,8 @@ func (m *Manager) StartPHPCGI(phpInfo scanner.PHPVersionInfo) error {
 	phpIniPath := config.ResolveEffectivePHPIni(m.baseDir, phpDir)
 	extDir := filepath.Join(phpDir, "ext")
 
-	// 檢查並自動下載 cacert.pem
-	cacertPath := filepath.Join(m.baseDir, "conf", "ssl", "cacert.pem")
-	if _, err := os.Stat(cacertPath); os.IsNotExist(err) {
-		m.log("php", "%s", i18n.T("ℹ️ 未檢測到 cacert.pem，準備自動從網際網路下載..."))
-		depPath := filepath.Join(m.baseDir, "conf", "dependencies.json")
-		depCfg, err := config.LoadDependencies(depPath)
-		url := "https://curl.se/ca/cacert.pem"
-		if err == nil {
-			if item, ok := depCfg["cacert"]; ok && item.URL != "" {
-				url = item.URL
-			}
-		}
-		m.log("php", "%s", i18n.Tfmt("🌐 正在從 %s 下載 cacert.pem...", url))
-		if err := downloadCacert(url, cacertPath); err != nil {
-			m.errorLog("php", i18n.T("❌ 下載 cacert.pem 失敗，可能會影響 PHP 的 SSL 連線功能"), err)
-		} else {
-			m.log("php", "%s", i18n.T("✅ cacert.pem 下載並設定成功！"))
-		}
-	}
+	// 檢查並自動下載／比對更新 cacert.pem
+	cacertPath := m.ensureCacert()
 
 	cmds := make([]*exec.Cmd, 0, len(ports))
 
@@ -168,14 +155,74 @@ func (m *Manager) StopPHPCGI(version string) error {
 	return nil
 }
 
-// downloadCacert 從指定網址下載 cacert.pem 證書並保存到本地
-func downloadCacert(url, dest string) error {
+// ensureCacert 確保 conf/ssl/cacert.pem 存在，並於 SHA-256 與依賴目錄不符時安全更新
+func (m *Manager) ensureCacert() string {
+	cacertPath := filepath.Join(m.baseDir, "conf", "ssl", "cacert.pem")
+	depPath := filepath.Join(m.baseDir, "conf", "dependencies.json")
+	depCfg, err := config.LoadDependencies(depPath)
+	if err != nil {
+		depCfg = config.DefaultDependencies
+	}
+
+	url := "https://curl.se/ca/cacert.pem"
+	expectedSHA256 := ""
+	if item, ok := depCfg["cacert"]; ok {
+		if item.URL != "" {
+			url = item.URL
+		}
+		expectedSHA256 = strings.TrimSpace(item.SHA256)
+	}
+
+	if _, statErr := os.Stat(cacertPath); os.IsNotExist(statErr) {
+		m.log("php", "%s", i18n.T("ℹ️ 未檢測到 cacert.pem，準備自動從網際網路下載..."))
+		m.log("php", "%s", i18n.Tfmt("🌐 正在從 %s 下載 cacert.pem...", url))
+		if err := downloadCacert(url, cacertPath, expectedSHA256); err != nil {
+			m.errorLog("php", i18n.T("❌ 下載 cacert.pem 失敗，可能會影響 PHP 的 SSL 連線功能"), err)
+		} else {
+			m.log("php", "%s", i18n.T("✅ cacert.pem 下載並設定成功！"))
+		}
+		return cacertPath
+	}
+
+	if expectedSHA256 != "" {
+		actualSHA256, hashErr := fileSHA256(cacertPath)
+		if hashErr != nil || !strings.EqualFold(actualSHA256, expectedSHA256) {
+			m.log("php", "%s", i18n.T("發現新版 cacert.pem，正在更新 CA 憑證包..."))
+			if err := downloadCacert(url, cacertPath, expectedSHA256); err != nil {
+				// 離線或校驗失敗時保留現有憑證，避免影響 PHP-CGI 啟動
+				m.errorLog("php", i18n.T("更新 cacert.pem 失敗，將繼續使用現有憑證包"), err)
+			} else {
+				m.log("php", "%s", i18n.T("cacert.pem 已更新至最新版本"))
+			}
+		}
+	}
+
+	return cacertPath
+}
+
+// fileSHA256 計算本地檔案的 SHA-256 十六進位字串
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// downloadCacert 從指定網址下載 cacert.pem 證書、校驗 SHA-256 並原子替換到本地
+func downloadCacert(url, dest, expectedSHA256 string) error {
 	// 確保目錄存在
 	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
 		return fmt.Errorf("無法建立目錄: %w", err)
 	}
 
-	// 建立臨時檔案，下載完成後再重命名，避免下載中斷產生損壞的檔案
+	// 建立臨時檔案，下載並校驗完成後再重命名，避免下載中斷或校驗失敗損壞原檔
 	tmpDest := dest + ".tmp"
 	out, err := os.Create(tmpDest)
 	if err != nil {
@@ -186,7 +233,8 @@ func downloadCacert(url, dest string) error {
 		_ = os.Remove(tmpDest) // 如果成功，Rename 後此處 Remove 會回傳錯誤（可忽略）
 	}()
 
-	resp, err := http.Get(url)
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get(url)
 	if err != nil {
 		return fmt.Errorf("下載請求失敗: %w", err)
 	}
@@ -196,10 +244,20 @@ func downloadCacert(url, dest string) error {
 		return fmt.Errorf("伺服器回應錯誤狀態碼: %d", resp.StatusCode)
 	}
 
-	if _, err = io.Copy(out, resp.Body); err != nil {
+	h := sha256.New()
+	if _, err = io.Copy(out, io.TeeReader(resp.Body, h)); err != nil {
 		return fmt.Errorf("寫入檔案失敗: %w", err)
 	}
-	out.Close()
+	if err := out.Close(); err != nil {
+		return fmt.Errorf("關閉臨時檔案失敗: %w", err)
+	}
+
+	if expectedSHA256 != "" {
+		actual := hex.EncodeToString(h.Sum(nil))
+		if !strings.EqualFold(actual, expectedSHA256) {
+			return fmt.Errorf("SHA-256 校驗失敗 (預期 %s，實際 %s)", expectedSHA256, actual)
+		}
+	}
 
 	if err := os.Rename(tmpDest, dest); err != nil {
 		return fmt.Errorf("重新命名檔案失敗: %w", err)

@@ -790,6 +790,9 @@ export const enTranslations: Record<string, string> = {
   "切換自動換行": "Toggle Word Wrap",
   "取消自動換行": "Disable Word Wrap",
   "帶入此指令至輸入框": "Load command into input",
+  "發現新版 cacert.pem，正在更新 CA 憑證包...": "New cacert.pem available, updating CA certificate bundle...",
+  "cacert.pem 已更新至最新版本": "cacert.pem updated to the latest version",
+  "更新 cacert.pem 失敗，將繼續使用現有憑證包": "Failed to update cacert.pem; keeping existing certificate bundle",
 };
 
 // 格式化函數，支援 %s|%d|%v 等佔位符

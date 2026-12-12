@@ -384,6 +384,9 @@ var enTranslations = map[string]string{
 	"🌐 正在從 %s 下載 cacert.pem...":               "🌐 Downloading cacert.pem from %s...",
 	"❌ 下載 cacert.pem 失敗，可能會影響 PHP 的 SSL 連線功能": "❌ Failed to download cacert.pem, which may affect PHP's SSL connection capability",
 	"✅ cacert.pem 下載並設定成功！":                   "✅ cacert.pem downloaded and configured successfully!",
+	"發現新版 cacert.pem，正在更新 CA 憑證包...":          "New cacert.pem available, updating CA certificate bundle...",
+	"cacert.pem 已更新至最新版本":                     "cacert.pem updated to the latest version",
+	"更新 cacert.pem 失敗，將繼續使用現有憑證包":             "Failed to update cacert.pem; keeping existing certificate bundle",
 
 	// mariadb.go
 	"%s 已經在運行中":                      "%s is already running",
