@@ -22,11 +22,11 @@ WinCMP 依賴的二進位檔案目錄定義於 [`conf/dependencies.json`](../con
 | `php86` | PHP 8.6 | 8.6.0 | PHP-3.01 | [GitHub](https://github.com/php/php-src) | `php/php-8.6.0/php-cgi.exe` |
 | `php_redis_*` | PHP Redis 擴充 | 5.3.7 / 6.3.0 | PHP-3.01 | [GitHub](https://github.com/phpredis/phpredis) | 解壓後的 `php_redis.dll` → `php/php-*/ext/`（6.3.0 涵蓋 8.2～8.5） |
 | `redis` | Redis | 5.0.14.1 | BSD-3-Clause | [GitHub](https://github.com/tporadowski/redis) | `redis/redis-5.0.14.1/redis-server.exe` |
-| `mailpit` | Mailpit | 1.34.0 | MIT | [GitHub](https://github.com/axllent/mailpit) | `mailpit/mailpit-1.34.0/mailpit.exe` |
-| `node` | Node.js | 24.22.3 | MIT | [GitHub](https://github.com/nodejs/node) | `node/node-24.22.3/npm.cmd` |
-| `composer` | Composer | 2.11.2 | MIT | [GitHub](https://github.com/composer/composer) | `composer/composer-2.11.2/composer.phar`（並產生 `composer.bat`） |
-| `heidisql` | HeidiSQL | 12.22 | GPL-3.0-or-later | [GitHub](https://github.com/HeidiSQL/HeidiSQL) | `heidisql/heidisql-12.22/heidisql.exe` |
-| `cacert` | CA 憑證包 | 2026-11-05 | MPL-2.0 | [curl.se](https://curl.se/ca/) | 由下載流程使用（非 `bin/` 服務） |
+| `mailpit` | Mailpit | 1.35.0 | MIT | [GitHub](https://github.com/axllent/mailpit) | `mailpit/mailpit-1.35.0/mailpit.exe` |
+| `node` | Node.js | 24.24.0 | MIT | [GitHub](https://github.com/nodejs/node) | `node/node-24.24.0/npm.cmd` |
+| `composer` | Composer | 2.11.4 | MIT | [GitHub](https://github.com/composer/composer) | `composer/composer-2.11.4/composer.phar`（並產生 `composer.bat`） |
+| `heidisql` | HeidiSQL | 12.23 | GPL-3.0-or-later | [GitHub](https://github.com/HeidiSQL/HeidiSQL) | `heidisql/heidisql-12.23/heidisql.exe` |
+| `cacert` | CA 憑證包 | 2026-12-03 | MPL-2.0 | [curl.se](https://curl.se/ca/) | 由下載流程使用（非 `bin/` 服務） |
 
 ### 目錄範例
 
@@ -43,10 +43,10 @@ wincmp/bin/
 │   ├── php-8.4.28/
 │   └── php-8.3.37/
 ├── redis/redis-5.0.14.1/redis-server.exe
-├── mailpit/mailpit-1.34.0/mailpit.exe
-├── node/node-24.22.3/npm.cmd
-├── composer/composer-2.11.2/composer.phar
-└── heidisql/heidisql-12.22/heidisql.exe
+├── mailpit/mailpit-1.35.0/mailpit.exe
+├── node/node-24.24.0/npm.cmd
+├── composer/composer-2.11.4/composer.phar
+└── heidisql/heidisql-12.23/heidisql.exe
 ```
 
 ### 相容掃描

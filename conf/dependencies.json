@@ -1,8 +1,8 @@
 {
   "cacert": {
-    "version": "2026-11-05",
-    "url": "https://curl.se/ca/cacert-2026-11-05.pem",
-    "sha256": "427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285",
+    "version": "2026-12-03",
+    "url": "https://curl.se/ca/cacert-2026-12-03.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
     "license": "MPL-2.0",
     "homepage": "https://curl.se/ca/",
     "source_url": "https://github.com/curl/curl"
@@ -16,25 +16,25 @@
     "source_url": "https://github.com/caddyserver/caddy"
   },
   "composer": {
-    "version": "2.11.2",
-    "url": "https://github.com/composer/composer/releases/download/2.11.2/composer.phar",
-    "sha256": "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028",
+    "version": "2.11.4",
+    "url": "https://github.com/composer/composer/releases/download/2.11.4/composer.phar",
+    "sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de",
     "license": "MIT",
     "homepage": "https://getcomposer.org",
     "source_url": "https://github.com/composer/composer"
   },
   "heidisql": {
-    "version": "12.22",
-    "url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/HeidiSQL_12.22_64_Portable.zip",
-    "sha256": "7b36821fa3e16cc37b511d41747efa4c8b980d1e3fa937e52c5931bcc4ee79b4",
+    "version": "12.23",
+    "url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.23/HeidiSQL_12.23_64_Portable.zip",
+    "sha256": "15f4967e4db2bfdc35542fb60e65b9766e588097b800776476755752363f413e",
     "license": "GPL-3.0-or-later",
     "homepage": "https://www.heidisql.com",
     "source_url": "https://github.com/HeidiSQL/HeidiSQL"
   },
   "mailpit": {
-    "version": "1.34.0",
-    "url": "https://github.com/axllent/mailpit/releases/download/v1.34.0/mailpit-windows-amd64.zip",
-    "sha256": "8f080d41374bf22686606374a0a483c8563c1bf29ae078179792392ff8c911d7",
+    "version": "1.35.0",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.35.0/mailpit-windows-amd64.zip",
+    "sha256": "ab7e1b51b8ba38d82ba8862ed8ca16bb2733b5490e311d741bbaf4156a3ef33b",
     "license": "MIT",
     "homepage": "https://mailpit.axllent.org",
     "source_url": "https://github.com/axllent/mailpit"
@@ -48,9 +48,9 @@
     "source_url": "https://github.com/MariaDB/server"
   },
   "node": {
-    "version": "24.22.3",
-    "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip",
-    "sha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f",
+    "version": "24.24.0",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+    "sha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
     "license": "MIT",
     "homepage": "https://nodejs.org",
     "source_url": "https://github.com/nodejs/node"
