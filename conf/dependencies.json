@@ -72,41 +72,41 @@
     "source_url": "https://github.com/php/php-src"
   },
   "php82": {
-    "version": "8.2.36",
-    "url": "https://downloads.php.net/~windows/releases/php-8.2.36-nts-Win32-vs16-x64.zip",
-    "sha256": "0b541b7e9db3c55b9324f3f1f30f084a340657d1b57ca4f7a3acaca6b2e8a799",
+    "version": "8.2.37",
+    "url": "https://downloads.php.net/~windows/releases/php-8.2.37-nts-Win32-vs16-x64.zip",
+    "sha256": "bd1a97d7330c7d4561a20cd632b8b52241570d63e191015451549062f724d4e7",
     "license": "PHP-3.01",
     "homepage": "https://www.php.net",
     "source_url": "https://github.com/php/php-src"
   },
   "php83": {
-    "version": "8.3.37",
-    "url": "https://downloads.php.net/~windows/releases/php-8.3.37-nts-Win32-vs16-x64.zip",
-    "sha256": "38808a798485e1c0938dfcce7e942131415fc6c7834f83a5a85a4c4edb5539d6",
+    "version": "8.3.38",
+    "url": "https://downloads.php.net/~windows/releases/php-8.3.38-nts-Win32-vs16-x64.zip",
+    "sha256": "609140c75d5a7af995ab350be3f5a0013940b9c36bfb5d7396ce11c94a50ca03",
     "license": "PHP-3.01",
     "homepage": "https://www.php.net",
     "source_url": "https://github.com/php/php-src"
   },
   "php84": {
-    "version": "8.4.28",
-    "url": "https://downloads.php.net/~windows/releases/php-8.4.28-nts-Win32-vs17-x64.zip",
-    "sha256": "c1f9280588b7b6ad7b518969022f0b0175f106fab9d0639ad0e4ce7cd47ac1ed",
+    "version": "8.4.29",
+    "url": "https://downloads.php.net/~windows/releases/php-8.4.29-nts-Win32-vs17-x64.zip",
+    "sha256": "ed349675f2a8d34dd19867285465ee594e24157c4969c1fe7538366892f0eaa6",
     "license": "PHP-3.01",
     "homepage": "https://www.php.net",
     "source_url": "https://github.com/php/php-src"
   },
   "php85": {
-    "version": "8.5.13",
-    "url": "https://downloads.php.net/~windows/releases/php-8.5.13-nts-Win32-vs17-x64.zip",
-    "sha256": "4ae6c72bc0ca4f6b8f3e9b107874bae0135699f3aabe6c26a1f6103d040eea97",
+    "version": "8.5.14",
+    "url": "https://downloads.php.net/~windows/releases/php-8.5.14-nts-Win32-vs17-x64.zip",
+    "sha256": "4cebe0d74f4945e2713062466d5d7cd32c50868ea38bc5606fe95360d582d8ae",
     "license": "PHP-3.01",
     "homepage": "https://www.php.net",
     "source_url": "https://github.com/php/php-src"
   },
   "php86": {
-    "version": "8.6.0",
-    "url": "https://downloads.php.net/~windows/releases/php-8.6.0-nts-Win32-vs18-x64.zip",
-    "sha256": "d4783fffe1f4ab072600daff1622a7a2df936957a787a338c59e3dbd4d846d98",
+    "version": "8.6.1",
+    "url": "https://downloads.php.net/~windows/releases/php-8.6.1-nts-Win32-vs18-x64.zip",
+    "sha256": "48dc7691fd204713785e348f1556abf799524ef53694d5b237de388342dbe397",
     "license": "PHP-3.01",
     "homepage": "https://www.php.net",
     "source_url": "https://github.com/php/php-src"
