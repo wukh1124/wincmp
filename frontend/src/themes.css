@@ -41,6 +41,11 @@
   --font-size-medium: 18px;
   --font-size-large: 20px;
   --main-content-bg: var(--bg);
+
+  /* Unified Typography — Windows 原生現代字型棧，零網路依賴、確保各主題中英混排一致 */
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -88,11 +93,6 @@
   --status-error-bg: rgba(239, 68, 68, 0.1);
   --status-info-bg: rgba(59, 130, 246, 0.1);
 
-  /* Typography */
-  --font-display: "GeistMono", ui-monospace, "SF Mono", "Roboto Mono", Menlo, Monaco, monospace;
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "GeistMono", ui-monospace, "SF Mono", "Roboto Mono", Menlo, Monaco, monospace;
-
   /* Elevation */
   --shadow-sm: none;
   --shadow-md: none;
@@ -116,12 +116,6 @@
   --scrollbar-thumb: rgba(255, 255, 255, 0.1);
   --scrollbar-hover: rgba(255, 255, 255, 0.2);
   --overlay-bg: rgba(0, 0, 0, 0.95);
-
-  /* Guide Bubble */
-  --guide-bg: #2a2e36;
-  --guide-border: rgba(255, 255, 255, 0.2);
-  --guide-fg: #ffffff;
-  --guide-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
 
   /* Menu / Popover */
   --menu-bg: #262930;
@@ -174,11 +168,6 @@
   --status-error-bg: rgba(192, 57, 43, 0.08);
   --status-info-bg: rgba(58, 124, 200, 0.08);
 
-  /* Typography */
-  --font-display: "Söhne", "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, Monaco, monospace;
-
   /* Elevation — soft warm shadows */
   --shadow-sm: 0 1px 3px rgba(26, 25, 22, 0.06);
   --shadow-md: 0 4px 12px rgba(26, 25, 22, 0.08);
@@ -202,12 +191,6 @@
   --scrollbar-thumb: #d5cfc5;
   --scrollbar-hover: #bfb8ac;
   --overlay-bg: rgba(0, 0, 0, 0.45);
-
-  /* Guide Bubble */
-  --guide-bg: #ffffff;
-  --guide-border: #cdc6ba;
-  --guide-fg: #1a1916;
-  --guide-shadow: 0 10px 25px -5px rgba(26, 25, 22, 0.15), 0 8px 10px -6px rgba(26, 25, 22, 0.15);
 
   /* Menu / Popover */
   --menu-bg: #ffffff;
@@ -268,11 +251,6 @@
   --status-error-bg: #ffeaec;
   --status-info-bg: #bbdefb;
 
-  /* Typography — marker for display, clean sans for body */
-  --font-display: "Comic Neue", "Caveat", cursive, sans-serif;
-  --font-body: "Nunito", "Comic Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", "IBM Plex Mono", "Courier New", ui-monospace, monospace;
-
   /* Elevation — paper lift, not dark shadows */
   --shadow-sm: 1px 1px 0 #c8c0b0;
   --shadow-md: 2px 2px 0 #c8c0b0, 3px 3px 8px rgba(0, 0, 0, 0.06);
@@ -308,12 +286,6 @@
   --hatch-size: 8px;
   --main-content-bg: transparent;
 
-  /* Guide Bubble */
-  --guide-bg: var(--sticky-bg);
-  --guide-border: var(--sticky-border);
-  --guide-fg: var(--sticky-fg);
-  --guide-shadow: 3px 3px 0 var(--border-strong);
-
   /* Menu / Popover */
   --menu-bg: #fffef8;
   --menu-border: #c8c0b0;
@@ -330,12 +302,6 @@ html[data-theme="sketch"] #root>div {
 html[data-theme="sketch"] {
   background-color: var(--bg);
   background-image: none;
-}
-
-/* Sketch theme: Comic Neue display font scaling */
-html[data-theme="sketch"] [style*="font-family: var(--font-display)"],
-html[data-theme="sketch"] [style*="font-family:var(--font-display)"] {
-  font-size: 1.03em;
 }
 
 html[data-theme="sketch"] main {
@@ -466,11 +432,6 @@ html[data-theme="sketch"] .terminal-log-content .whitespace-pre-wrap>div {
   --status-error-bg: rgba(239, 68, 68, 0.1);
   --status-info-bg: rgba(59, 130, 246, 0.1);
 
-  /* Typography */
-  --font-display: "GeistMono", ui-monospace, "SF Mono", "Roboto Mono", Menlo, Monaco, monospace;
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "GeistMono", ui-monospace, "SF Mono", "Roboto Mono", Menlo, Monaco, monospace;
-
   /* Elevation */
   --shadow-sm: none;
   --shadow-md: none;
@@ -493,10 +454,4 @@ html[data-theme="sketch"] .terminal-log-content .whitespace-pre-wrap>div {
   --scrollbar-thumb: rgba(255, 255, 255, 0.1);
   --scrollbar-hover: rgba(255, 255, 255, 0.2);
   --overlay-bg: rgba(0, 0, 0, 0.95);
-
-  /* Guide Bubble */
-  --guide-bg: #2a2e36;
-  --guide-border: rgba(255, 255, 255, 0.2);
-  --guide-fg: #ffffff;
-  --guide-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
 }
