@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Save, FolderOpen, Shield, Database, Mail, Languages, Info, FileText, Package, Palette, Check, Lock, Zap } from 'lucide-react';
+import { Settings as SettingsIcon, Save, FolderOpen, Shield, Database, Mail, Languages, Info, FileText, Palette, Check, Lock, Zap } from 'lucide-react';
 import { GetConfig, SaveConfig, SelectFolder, OpenFolder, OpenSystemConfigFile } from '../../wailsjs/go/main/App';
-import DependencyManager from './DependencyManager';
 import { logStore } from './logStore';
 import { t, useLanguage, setLanguage, getLanguage } from '../i18n';
 import { useTheme, THEMES, ThemeId } from './ThemeContext';
@@ -13,7 +12,6 @@ export default function Settings() {
   const [config, setConfig] = useState<any>(null);
   const [originalConfig, setOriginalConfig] = useState<any>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [showDepManager, setShowDepManager] = useState(false);
 
   useEffect(() => {
     async function loadConfig() {
@@ -154,14 +152,6 @@ export default function Settings() {
           <p className="text-xs" style={{ color: 'var(--muted)' }}>{t("配置開發路徑、資料庫參數以及 WinCMP 全域行為")}</p>
         </div>
         <div className="flex gap-2.5">
-          <button
-            onClick={() => setShowDepManager(true)}
-            className="btn-custom-hover px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition duration-200"
-            style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
-          >
-            <Package size={14} style={{ color: 'var(--accent)' }} />
-            <span>{t("依賴庫管理")}</span>
-          </button>
           <button
             onClick={() => handleSave()}
             disabled={isSaving}
@@ -578,7 +568,6 @@ export default function Settings() {
           </div>
         </div>
       </div>
-      <DependencyManager isOpen={showDepManager} onClose={() => setShowDepManager(false)} />
     </div>
   );
 }

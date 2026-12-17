@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Square, RefreshCw, Cpu, Database, Server, CheckCircle, XCircle, AlertTriangle, Package, LayoutGrid, Terminal, X, Zap, Lightbulb } from 'lucide-react';
+import { Play, Square, RefreshCw, Cpu, Database, Server, CheckCircle, XCircle, AlertTriangle, Package, LayoutGrid, Terminal, X, Zap } from 'lucide-react';
 import {
   GetConfig, SaveConfig, ScanServices, GetScanResult, GetServicesStateSnapshot,
   StartCaddy, StopCaddy, ReloadCaddy, StartMariaDB, StopMariaDB,
@@ -100,54 +100,19 @@ export default function Dashboard() {
   const [missingCore, setMissingCore] = useState<{ caddy: boolean }>({ caddy: false });
   const [dismissedWarnings, setDismissedWarnings] = useState<Record<string, boolean>>({});
   const [isStartingWarningService, setIsStartingWarningService] = useState(false);
-  const [showDepGuide, setShowDepGuide] = useState(false);
 
   // PHP 分支支援狀態查表（EOL / 即將停止支援），供服務卡片標示
   const phpLifecycle = buildPhpLifecycleIndex(scanResult?.PHPLifecycle);
 
   useEffect(() => {
-    const checkGuides = async () => {
-      try {
-        const cfg = await GetConfig();
-        if (cfg && cfg.global) {
-          const sidebarGuideShown = cfg.global.wincmp_sidebar_guide_shown;
-          const depGuideShown = cfg.global.wincmp_dep_onboarding_shown;
-          if (sidebarGuideShown && !depGuideShown) {
-            setShowDepGuide(true);
-          } else {
-            setShowDepGuide(false);
-          }
-        }
-      } catch (err) {
-        console.error("檢查引導失敗:", err);
-      }
+    const handleDepsUpdated = () => {
+      handleScan(false);
     };
-
-    checkGuides();
-
-    window.addEventListener('wincmp_sidebar_guide_dismissed', checkGuides);
+    window.addEventListener('wincmp_deps_updated', handleDepsUpdated);
     return () => {
-      window.removeEventListener('wincmp_sidebar_guide_dismissed', checkGuides);
+      window.removeEventListener('wincmp_deps_updated', handleDepsUpdated);
     };
   }, []);
-
-  const dismissDepGuide = async () => {
-    try {
-      const cfg = await GetConfig();
-      if (cfg && cfg.global) {
-        cfg.global.wincmp_dep_onboarding_shown = true;
-        await SaveConfig(cfg);
-        setShowDepGuide(false);
-      }
-    } catch (err) {
-      console.error("關閉依賴引導失敗:", err);
-    }
-  };
-
-  const handleOpenDepManager = () => {
-    dismissDepGuide();
-    setShowDepManager(true);
-  };
 
   const applySnapshot = (snap?: Partial<wincmpMain.ServicesStateSnapshot> | null) => {
     if (!snap) return;
@@ -569,43 +534,6 @@ export default function Dashboard() {
           <p className="text-xs" style={{ color: 'var(--muted)' }}>{t("管理 Caddy, MariaDB, PHP-CGI 與背景開發服務")}</p>
         </div>
         <div className="flex gap-2.5">
-          <div className="relative">
-            <button id="btn-open-dep-manager" onClick={handleOpenDepManager} className="btn-custom-hover px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition duration-200" style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}>
-              <Package size={13} style={{ color: 'var(--status-info)' }} />
-              <span>{t("依賴庫管理")}</span>
-            </button>
-            {showDepGuide && (
-              <div className="guide-bubble absolute right-0 top-10 z-50 animate-fade-in w-72 text-left p-4 rounded-xl border font-normal" style={{
-                textTransform: 'none',
-                letterSpacing: 'normal',
-              }}>
-                {/* 氣泡小箭頭 */}
-                <div className="guide-bubble-arrow absolute -top-1.5 right-6 w-3 h-3 rotate-45 border-t border-l" />
-
-                <div className="space-y-3">
-                  <div className="font-bold text-xs flex items-center gap-1.5 pb-1.5" style={{ color: 'var(--status-info)', borderBottom: '1px solid var(--border-soft)' }}>
-                    <Lightbulb size={13} style={{ color: 'var(--status-info)' }} />
-                    <span>{t("依賴管理指南")}</span>
-                  </div>
-                  <div className="space-y-2 text-[11px]" style={{ color: 'var(--fg-2)', lineHeight: '1.4' }}>
-                    <p>{t("在此您可以一鍵下載並安裝 Web 開發所需的依賴元件，包含：")}</p>
-                    <ul className="space-y-1 list-disc list-inside pl-1 text-[10px]" style={{ color: 'var(--fg)' }}>
-                      <li>{t("Caddy Web 伺服器 (反向代理)")}</li>
-                      <li>{t("MariaDB (本地資料庫)")}</li>
-                      <li>{t("PHP-CGI (PHP 多版本運行環境)")}</li>
-                      <li>{t("Composer、Node.js 等實用工具")}</li>
-                    </ul>
-                  </div>
-
-                  <div className="flex justify-end pt-1">
-                    <button onClick={(e) => { e.stopPropagation(); dismissDepGuide(); }} className="px-2.5 py-1 rounded text-[10px] font-bold text-white transition hover:opacity-90" style={{ background: 'var(--status-info)' }}>
-                      {t("我知道了")}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
           <button
             onClick={() => handleScan(true)}
             disabled={isScanning}

@@ -14,16 +14,12 @@ import { EventsOn, BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { t, useLanguage } from '../i18n';
 import PhpLifecycleBadge from './PhpLifecycleBadge';
 import { buildPhpLifecycleIndex, toMajorMin } from '../phpLifecycle';
+import {
+  DependencyConfig,
+  compareVersions,
+  getInstalledDependencyVersion,
+} from '../dependencyUpdates';
 
-interface DependencyItem {
-  version: string;
-  url: string;
-  sha256?: string;
-  license?: string;
-  homepage?: string;
-  source_url?: string;
-}
-type DependencyConfig = Record<string, DependencyItem>;
 interface ProgressData { status: 'downloading' | 'extracting' | 'completed' | 'error' | 'preparing'; percent: number; currentMB: number; totalMB: number; error: string; }
 interface DependencyManagerProps { isOpen: boolean; onClose: () => void; onInstalled?: () => void; }
 
@@ -56,7 +52,10 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
   };
 
   const refreshLocalScan = async () => {
-    try { setScanResult(await ScanServices()); } catch (err) { console.error("刷新服務掃描失敗:", err); }
+    try {
+      setScanResult(await ScanServices());
+      window.dispatchEvent(new CustomEvent('wincmp_deps_updated'));
+    } catch (err) { console.error("刷新服務掃描失敗:", err); }
   };
 
   // PHP 分支支援狀態查表（EOL / 即將停止支援）
@@ -308,45 +307,8 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
     }).join('\n');
   };
 
-  const compareVersions = (v1: string, v2: string) => {
-    if (!v1) return -1; if (!v2) return 1;
-    const clean = (v: string) => v.replace(/^v/, '').split('-')[0];
-    const p1 = clean(v1).split('.'); const p2 = clean(v2).split('.');
-    for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
-      const n1 = parseInt(p1[i] || '0', 10); const n2 = parseInt(p2[i] || '0', 10);
-      if (n1 < n2) return -1; if (n1 > n2) return 1;
-    }
-    return 0;
-  };
-
-  const getInstalledVersion = (key: string): string => {
-    if (!scanResult) return '';
-    if (key === 'caddy') return scanResult.CaddyList?.[0]?.Version || '';
-    if (key === 'mariadb') return scanResult.MariaDBList?.[0]?.Version || '';
-    if (key === 'redis') return scanResult.RedisList?.[0]?.Version || '';
-    if (key === 'composer') return scanResult.ComposerList?.[0]?.Version || '';
-    if (key === 'heidisql') return scanResult.HeidiSQLList?.[0]?.Version || '';
-    if (key === 'node') return scanResult.NodeList?.[0]?.Version || '';
-    if (key === 'mailpit') return scanResult.MailpitList?.[0]?.Version || '';
-    if (key.startsWith('php_redis_')) {
-      const verSuffix = key.replace('php_redis_', '');
-      const majorMin = verSuffix.replace(/(\d)(\d)/, '$1.$2');
-      const phpInfo = scanResult.PHPList?.find((p: any) => p.MajorMin === majorMin);
-      if (!phpInfo) return 'PHP_NOT_INSTALLED';
-      const hasRedis = phpInfo.Extensions?.some((ext: string) => ext.toLowerCase() === 'php_redis.dll');
-      return hasRedis ? (depConfig?.[key]?.version || 'installed') : '';
-    }
-    if (key.startsWith('php_')) {
-      const verSuffix = key.replace('php_', '');
-      const majorMin = verSuffix.replace(/(\d)(\d)/, '$1.$2');
-      return scanResult.PHPList?.find((p: any) => p.MajorMin === majorMin)?.Version || '';
-    }
-    if (key.startsWith('php') && !key.startsWith('php_redis')) {
-      const majorMin = key.replace('php', '').replace(/(\d)(\d)/, '$1.$2');
-      return scanResult.PHPList?.find((p: any) => p.MajorMin === majorMin)?.Version || '';
-    }
-    return '';
-  };
+  const getInstalledVersion = (key: string): string =>
+    getInstalledDependencyVersion(key, scanResult, depConfig);
 
   const getPhpRedisStatus = (phpKey: string): { supported: boolean; installed: boolean; iniEnabled: boolean; version: string } => {
     if (!scanResult) return { supported: false, installed: false, iniEnabled: false, version: '' };

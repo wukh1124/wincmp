@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Home, Folder, Database, Settings as SettingsIcon, Terminal, Cpu, HardDrive, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Shield, ShieldAlert, Download, Palette, Languages, Type, Lightbulb, BookOpen, ExternalLink } from 'lucide-react';
+import { Home, Folder, Database, Settings as SettingsIcon, Terminal, Cpu, HardDrive, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Shield, ShieldAlert, Download, CloudDownload, Package, Palette, Languages, Type, BookOpen, ExternalLink } from 'lucide-react';
 import Dashboard from './components/Dashboard';
 import Projects from './components/Projects';
 import DBExplorer from './components/DBExplorer';
@@ -7,12 +7,14 @@ import Settings from './components/Settings';
 import ResourceMonitor from './components/ResourceMonitor';
 import TerminalLogs from './components/TerminalLogs';
 import VersionUpdate from './components/VersionUpdate';
+import DependencyManager from './components/DependencyManager';
 import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
-import { GetAppVersion, IsAdmin, GetConfig, SaveConfig, SaveQuickSettings, ShowMainWindow } from '../wailsjs/go/main/App';
+import { GetAppVersion, IsAdmin, GetConfig, SaveQuickSettings, ShowMainWindow, GetDependencyConfig, FetchRemoteDependencies, GetScanResult } from '../wailsjs/go/main/App';
 import logo from './assets/images/icon.svg';
 import { t, setLanguage, useLanguage, getLanguage } from './i18n';
 import { useTheme, THEMES } from './components/ThemeContext';
 import { DOCS_URL } from './links';
+import { getUpdatableDependencies, UpdatableDependency } from './dependencyUpdates';
 
 
 // 防抖儲存主題、語言與字體大小設定的定時器
@@ -39,22 +41,6 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'db_explorer' | 'resources' | 'settings' | 'logs' | 'update'>('dashboard');
   const [showLogs, setShowLogs] = useState(false);
-  const [showSidebarGuide, setShowSidebarGuide] = useState(false);
-
-
-  const dismissSidebarGuide = async () => {
-    try {
-      const cfg = await GetConfig();
-      if (cfg && cfg.global) {
-        cfg.global.wincmp_sidebar_guide_shown = true;
-        await SaveConfig(cfg);
-        setShowSidebarGuide(false);
-        window.dispatchEvent(new CustomEvent('wincmp_sidebar_guide_dismissed'));
-      }
-    } catch (err) {
-      console.error("關閉側邊欄引導失敗:", err);
-    }
-  };
   const [systemResources, setSystemResources] = useState({ cpu: 0, memory: 0 });
   const [isCollapsed, setIsCollapsed] = useState(() => {
     return localStorage.getItem('wincmp_sidebar_collapsed') === 'true';
@@ -93,6 +79,9 @@ export default function App() {
   const [config, setConfig] = useState<any>(null);
   const [highlightedProjectName, setHighlightedProjectName] = useState<string | null>(null);
   const [hasUpdate, setHasUpdate] = useState(false);
+  const [latestVersion, setLatestVersion] = useState('');
+  const [showDepManager, setShowDepManager] = useState(false);
+  const [updatableDeps, setUpdatableDeps] = useState<UpdatableDependency[]>([]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -132,14 +121,14 @@ export default function App() {
           setFontSize('large');
         }
 
-        // 側邊欄引導氣泡顯示狀態
-        const sidebarGuideShown = cfg.global.wincmp_sidebar_guide_shown;
-        if (!sidebarGuideShown) {
-          setShowSidebarGuide(true);
+        // 啟動時先讀取後端已校驗的更新快取，立即顯示可更新狀態（避免等待背景檢查延遲）
+        // 後續定期背景檢查或手動於「版本更新」頁面檢查時，再由 update_status / update_available 事件即時更新
+        if (cfg.global.has_update_available) {
+          setHasUpdate(true);
+          if (cfg.global.latest_update_version) {
+            setLatestVersion(cfg.global.latest_update_version);
+          }
         }
-
-        // 版本更新紅點：預設先不顯示，待啟動自動檢查完成後由事件決定是否顯示，杜絕啟動閃爍問題
-        // 當背景檢查或版本更新頁面確認有新版本時，會透過 update_status / update_available 事件點亮紅點
       }
     }).catch((err: any) => {
       console.error("獲取語系、主題與字型大小失敗:", err);
@@ -172,9 +161,6 @@ export default function App() {
 
   // 4. Tab 切換阻斷 (設定頁未儲存防禦機制)
   const handleTabChange = async (tabId: typeof activeTab) => {
-    if (showSidebarGuide) {
-      dismissSidebarGuide();
-    }
     if (activeTab === 'settings' && tabId !== 'settings') {
       if ((window as any).isSettingsDirty) {
         const choice = await askUnsavedSettings();
@@ -271,10 +257,18 @@ export default function App() {
 
   // 訂閱版本更新通知
   useEffect(() => {
-    const handleUpdateAvailable = () => setHasUpdate(true);
+    const handleUpdateAvailable = (data: any) => {
+      setHasUpdate(true);
+      if (data && typeof data.latest_version === 'string' && data.latest_version) {
+        setLatestVersion(data.latest_version);
+      }
+    };
     const handleUpdateStatus = (data: any) => {
       if (data && typeof data.has_update === 'boolean') {
         setHasUpdate(data.has_update);
+        if (!data.has_update) {
+          setLatestVersion('');
+        }
       }
     };
     const unsubscribe = EventsOn('update_available', handleUpdateAvailable);
@@ -318,6 +312,34 @@ export default function App() {
     return () => window.removeEventListener('wincmp_auto_expand_logs', handleAutoExpand);
   }, []);
 
+  // 背景靜默比對已安裝依賴是否有新版本（僅比對本機已安裝項，離線失敗靜默略過）
+  const refreshDepUpdates = async (fetchRemote = false) => {
+    try {
+      const [depCfg, scanRes] = await Promise.all([
+        fetchRemote ? FetchRemoteDependencies() : GetDependencyConfig(),
+        GetScanResult(),
+      ]);
+      setUpdatableDeps(getUpdatableDependencies(depCfg, scanRes));
+    } catch {
+      // 靜默略過網路或掃描暫時錯誤，不打擾使用者
+    }
+  };
+
+  useEffect(() => {
+    refreshDepUpdates(false);
+    const timer = setTimeout(() => {
+      refreshDepUpdates(true);
+    }, 3000);
+    const handleDepsUpdated = () => {
+      refreshDepUpdates(false);
+    };
+    window.addEventListener('wincmp_deps_updated', handleDepsUpdated);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('wincmp_deps_updated', handleDepsUpdated);
+    };
+  }, []);
+
   const renderActiveComponent = () => {
     switch (activeTab) {
       case 'dashboard': return <Dashboard />;
@@ -348,9 +370,6 @@ export default function App() {
     if ((window as any).saveQuickSettingsDebounced) {
       (window as any).saveQuickSettingsDebounced(next.id, getLanguage(), fontSize);
     }
-    if (showSidebarGuide) {
-      dismissSidebarGuide();
-    }
   };
 
   const cycleFontSize = () => {
@@ -359,9 +378,6 @@ export default function App() {
     setFontSize(next.id);
     if ((window as any).saveQuickSettingsDebounced) {
       (window as any).saveQuickSettingsDebounced(theme, getLanguage(), next.id);
-    }
-    if (showSidebarGuide) {
-      dismissSidebarGuide();
     }
   };
 
@@ -372,9 +388,6 @@ export default function App() {
     setLanguage(next);
     if ((window as any).saveQuickSettingsDebounced) {
       (window as any).saveQuickSettingsDebounced(theme, next, fontSize);
-    }
-    if (showSidebarGuide) {
-      dismissSidebarGuide();
     }
   };
 
@@ -483,31 +496,6 @@ export default function App() {
         >
           {/* 快速設定按鈕組：展開時橫向排列以節省垂直空間，收合時垂直排列 */}
           <div className={isCollapsed ? "flex flex-col gap-2 mb-3 relative" : "flex flex-row gap-1.5 mb-3 relative"}>
-            {showSidebarGuide && (
-              <div className="guide-bubble absolute left-0 bottom-full mb-2.5 z-50 animate-fade-in w-64 text-left p-4 rounded-xl border font-normal" style={{
-                textTransform: 'none',
-                letterSpacing: 'normal',
-              }}>
-                {/* 氣泡小箭頭 */}
-                <div className="guide-bubble-arrow absolute -bottom-1.5 left-6 w-3 h-3 rotate-45 border-b border-r" />
-
-                <div className="space-y-3">
-                  <div className="font-bold text-xs flex items-center gap-1.5 pb-1.5" style={{ color: 'var(--status-info)', borderBottom: '1px solid var(--border-soft)' }}>
-                    <Lightbulb size={13} style={{ color: 'var(--status-info)' }} />
-                    <span>{t("快速設定指南")}</span>
-                  </div>
-                  <div className="text-[11px] leading-relaxed" style={{ color: 'var(--fg-2)' }}>
-                    {t("您可以在此快速切換介面語系、調整外觀主題，以及變更面板的字型大小。")}
-                  </div>
-                  <div className="flex justify-end pt-1">
-                    <button onClick={(e) => { e.stopPropagation(); dismissSidebarGuide(); }} className="px-2.5 py-1 rounded text-[10px] font-bold text-white transition hover:opacity-90 active:scale-95" style={{ background: 'var(--status-info)' }}>
-                      {t("我知道了")}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {/* Language Quick Switch */}
             <button
               onClick={cycleLanguage}
@@ -699,36 +687,102 @@ export default function App() {
           <div className="flex items-center gap-4">
             {/* Admin Badge */}
             <div
-              className="flex items-center gap-1.5 text-xs font-semibold cursor-help select-none"
+              className="flex items-center gap-1.5 text-xs font-semibold leading-none cursor-help select-none"
               style={{ color: isAdmin ? 'var(--status-info)' : 'var(--status-warn)' }}
               title={isAdmin ? t('已取得系統管理員權限，可自動配置 Hosts 網域別名') : t('無管理員權限：可能無法自動修改 Hosts 檔，需手動管理網域別名')}
             >
-              {isAdmin ? <Shield size={12} /> : <ShieldAlert size={12} />}
+              {isAdmin ? <Shield size="1em" className="shrink-0" /> : <ShieldAlert size="1em" className="shrink-0" />}
               <span>{isAdmin ? t('管理員權限') : t('一般權限')}</span>
             </div>
             <div className="h-3 w-[1px]" style={{ background: 'var(--border)' }} />
+            {/* Version & Update Quick Access */}
+            <div className="relative group flex items-center">
+              <button
+                type="button"
+                onClick={() => handleTabChange('update')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums leading-none rounded-sm outline-none transition-opacity hover:opacity-70 focus-visible:ring-1 focus-visible:ring-[var(--status-info)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+                style={{ color: 'var(--muted)' }}
+              >
+                <CloudDownload size="1.05em" className="shrink-0" />
+                <span>{appVersion}{hasUpdate ? ` (${t("有新版本")})` : ''}</span>
+              </button>
 
-            {/* Connection Status */}
-            <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--fg-2)' }}>
-              <span className="relative flex" style={{ width: '8px', height: '8px' }}>
-                <span className="animate-ping absolute top-0 left-0 inline-flex h-full w-full rounded-full opacity-75" style={{ background: 'var(--status-ok)' }}></span>
-                <span className="absolute top-0 left-0 inline-flex rounded-full h-full w-full" style={{ background: 'var(--status-ok)' }}></span>
-              </span>
-              <span>{t("Go 核心已連線")}</span>
+              <div
+                role="tooltip"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 top-full mt-2.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap z-[9999]"
+                style={{
+                  background: 'var(--fg)',
+                  color: 'var(--bg)',
+                  boxShadow: '0 6px 16px rgba(0, 0, 0, 0.2)',
+                }}
+              >
+                <span
+                  className="absolute left-1/2 -translate-x-1/2 -top-1 w-2 h-2 rotate-45"
+                  style={{ background: 'var(--fg)' }}
+                />
+                <span className="relative">
+                  {hasUpdate
+                    ? (latestVersion ? t("新版本 %s 可用，點擊前往更新", latestVersion) : t("有新版本可用，點擊前往更新"))
+                    : t("查看版本與更新")}
+                </span>
+              </div>
             </div>
             <div className="h-3 w-[1px]" style={{ background: 'var(--border)' }} />
-            <span className="text-[10px] font-semibold tracking-wide" style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{appVersion}</span>
+
+            {/* Dependencies Quick Access */}
+            <div className="relative group flex items-center">
+              <button
+                id="btn-open-dep-manager"
+                type="button"
+                onClick={() => setShowDepManager(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold leading-none rounded-sm outline-none transition-opacity hover:opacity-70 focus-visible:ring-1 focus-visible:ring-[var(--status-info)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+                style={{ color: 'var(--fg-2)' }}
+              >
+                <Package
+                  size="1em"
+                  className="shrink-0"
+                  style={{ color: updatableDeps.length > 0 ? 'var(--status-warn)' : 'var(--status-info)' }}
+                />
+                <span>{updatableDeps.length > 0 ? t("依賴可更新") : t("依賴庫管理")}</span>
+              </button>
+
+              {updatableDeps.length > 0 && (
+                <div
+                  className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-2.5 w-60 rounded-lg p-2.5 z-[9999]"
+                  style={{
+                    background: 'var(--sidebar-bg)',
+                    border: '1px solid var(--border)',
+                    boxShadow: 'var(--shadow-lg)',
+                  }}
+                >
+                  <div className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--fg)' }}>
+                    {t("可更新依賴")} ({updatableDeps.length})
+                  </div>
+                  <div className="space-y-1">
+                    {updatableDeps.map(dep => (
+                      <div key={dep.key} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium truncate" style={{ color: 'var(--fg-2)' }}>{dep.label}</span>
+                        <span className="shrink-0" style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
+                          {dep.installedVersion} → <span style={{ color: 'var(--status-warn)' }}>{dep.latestVersion}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="h-3 w-[1px]" style={{ background: 'var(--border)' }} />
             <button
               type="button"
               onClick={() => BrowserOpenURL(DOCS_URL)}
-              className="inline-flex items-center gap-1 text-xs font-semibold transition-opacity hover:opacity-80"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold leading-none rounded-sm outline-none transition-opacity hover:opacity-70 focus-visible:ring-1 focus-visible:ring-[var(--status-info)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
               style={{ color: 'var(--status-info)' }}
               title={t("開啟 WinCMP 使用文檔")}
             >
-              <BookOpen size={12} />
+              <BookOpen size="1em" className="shrink-0" />
               <span>{t("使用文檔")}</span>
-              <ExternalLink size={11} />
+              <ExternalLink size="0.85em" className="shrink-0 opacity-70" />
             </button>
           </div>
         </header>
@@ -885,6 +939,15 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* ─── Global Dependency Manager Modal ─────────────────── */}
+      <DependencyManager
+        isOpen={showDepManager}
+        onClose={() => setShowDepManager(false)}
+        onInstalled={() => {
+          refreshDepUpdates(false);
+        }}
+      />
 
     </div>
   );
