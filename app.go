@@ -996,11 +996,11 @@ func (a *App) shouldCheckUpdate() bool {
 	return now-a.appCfg.Global.LastCheckUpdateTime >= a.updateCheckIntervalSec()
 }
 
-// startUpdateCheckTimer 定時檢查更新：啟動必查一次，之後依間隔輪詢
+// startUpdateCheckTimer 定時檢查更新：依設定間隔輪詢（未達間隔則沿用快取狀態）
 func (a *App) startUpdateCheckTimer() {
-	// 啟動 5 秒後強制檢查（避免重啟後紅點遺失）
+	// 啟動 5 秒後依間隔條件檢查，未達間隔則直接沿用已持久化之快取
 	time.Sleep(5 * time.Second)
-	if a.appCfg != nil && a.appCfg.Global.AutoCheckUpdate {
+	if a.shouldCheckUpdate() {
 		a.performUpdateCheck()
 	}
 

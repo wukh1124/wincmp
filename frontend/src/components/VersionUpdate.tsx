@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowUpCircle, Info, ShieldAlert, Check, RefreshCw, Sparkles, ExternalLink } from 'lucide-react';
+import { Info, Check, RefreshCw, ExternalLink, FileText, CloudDownload } from 'lucide-react';
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { t, useLanguage } from '../i18n';
 import { updateStore, UpdateState } from './updateStore';
@@ -13,7 +13,7 @@ function renderMarkdown(md: string): string {
   const lines = md.split(/\r?\n/).filter(line => line.trim() !== '');
 
   // 2. 逐行解析並轉譯
-  const htmlLines = lines.map(line => {
+  const htmlLines = lines.map((line, idx) => {
     // 轉義 HTML 特殊字元防止 XSS
     let processed = line
       .replace(/&/g, '&amp;')
@@ -26,25 +26,28 @@ function renderMarkdown(md: string): string {
     // 處理行內 code: `code`
     processed = processed.replace(/`([^`\n]+)`/g, '<code style="background:var(--surface);color:var(--status-warn);font-family:var(--font-mono)" class="px-1 py-0.5 rounded text-[11px]">$1</code>');
 
-    // 標題 1: # Header
+    // 標題 1: # Header（首行去除上方留白以緊貼卡片內距）
     if (/^#\s+(.+)$/.test(processed)) {
-      return processed.replace(/^#\s+(.+)$/, '<h1 style="color:var(--fg);border-bottom:1px solid var(--border-soft);padding-bottom:6px;margin-top:14px;margin-bottom:10px" class="text-base font-bold">$1</h1>');
+      const mt = idx === 0 ? '0' : '12px';
+      return processed.replace(/^#\s+(.+)$/, `<h1 style="color:var(--fg);border-bottom:1px solid var(--border-soft);padding-bottom:6px;margin-top:${mt};margin-bottom:8px" class="text-base font-bold">$1</h1>`);
     }
     // 標題 2: ## Header
     if (/^##\s+(.+)$/.test(processed)) {
-      return processed.replace(/^##\s+(.+)$/, '<h2 style="color:var(--fg-2);margin-top:20px;margin-bottom:8px" class="text-sm font-bold flex items-center gap-1">$1</h2>');
+      const mt = idx === 0 ? '0' : '16px';
+      return processed.replace(/^##\s+(.+)$/, `<h2 style="color:var(--fg-2);margin-top:${mt};margin-bottom:6px" class="text-sm font-bold flex items-center gap-1">$1</h2>`);
     }
     // 標題 3: ### Header
     if (/^###\s+(.+)$/.test(processed)) {
-      return processed.replace(/^###\s+(.+)$/, '<h3 style="color:var(--muted);margin-top:14px;margin-bottom:6px" class="text-xs font-bold">$1</h3>');
+      const mt = idx === 0 ? '0' : '12px';
+      return processed.replace(/^###\s+(.+)$/, `<h3 style="color:var(--muted);margin-top:${mt};margin-bottom:4px" class="text-xs font-bold">$1</h3>`);
     }
     // 無序清單: - list
     if (/^[-\*]\s+(.+)$/.test(processed)) {
-      return processed.replace(/^[-\*]\s+(.+)$/, '<li style="color:var(--muted);margin-bottom:6px" class="ml-4 list-disc text-xs leading-normal">$1</li>');
+      return processed.replace(/^[-\*]\s+(.+)$/, '<li style="color:var(--muted);margin-bottom:5px" class="ml-4 list-disc text-xs leading-normal">$1</li>');
     }
 
     // 一般文字段落，包在 div 中並加入微調的 margin 避免粘連
-    return `<div style="margin-bottom:10px;color:var(--muted)" class="text-xs leading-normal">${processed}</div>`;
+    return `<div style="margin-bottom:8px;color:var(--muted)" class="text-xs leading-normal">${processed}</div>`;
   });
 
   return htmlLines.join('');
@@ -117,63 +120,80 @@ export default function VersionUpdate() {
   const publishedDate = releaseInfo ? formatLocalDate(releaseInfo.published_at) : '';
   const releaseRepoUrl = RELEASES_URL;
 
+  // 一句話版本摘要
+  const summaryText = !releaseInfo
+    ? ''
+    : releaseInfo.has_update
+      ? (publishedDate
+          ? t("WinCMP %s 已發布（%s），目前版本為 %s。", releaseInfo.latest_version, publishedDate, currentVersion || '---')
+          : t("WinCMP %s 已發布，目前版本為 %s。", releaseInfo.latest_version, currentVersion || '---'))
+      : isDevHigher
+        ? t("目前版本為 %s（開發預覽），官方最新為 %s。", currentVersion || '---', releaseInfo.latest_version)
+        : (publishedDate
+            ? t("目前已是最新版本 %s（發布於 %s）。", releaseInfo.latest_version, publishedDate)
+            : t("目前已是最新版本 %s。", releaseInfo.latest_version));
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* 標頭 */}
-      <div className="p-6 pb-4 flex justify-between items-center select-none shrink-0" style={{ borderBottom: '1px solid var(--border-soft)' }}>
+      {/* 標頭：與系統設定頁保持完全一致的標題、副標與按鈕高度 */}
+      <div className="p-6 pb-4 flex justify-between items-center select-none shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-bold tracking-tight" style={{ color: 'var(--fg)' }}>{t("版本更新")}</h1>
           <p className="text-xs" style={{ color: 'var(--muted)' }}>{t("檢查 WinCMP 最新發布版本，並進行一鍵自動替換升級")}</p>
         </div>
-        <button
-          onClick={() => updateStore.manualCheck()}
-          disabled={isManualChecking || updateStatus === 'downloading'}
-          className={`px-3 py-2 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition duration-200 ${isManualChecking || updateStatus === 'downloading' ? 'opacity-60' : ''}`}
-          style={{
-            borderColor: 'var(--border)',
-            background: 'var(--card)',
-            color: 'var(--fg-2)',
-          }}
-          title={t("檢查 WinCMP 最新版本")}
-        >
-          <RefreshCw size={13} className={isManualChecking ? 'animate-spin' : ''} />
-          <span>{isManualChecking ? t('檢查中...') : t('檢查更新')}</span>
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={() => updateStore.manualCheck()}
+            disabled={isManualChecking || updateStatus === 'downloading'}
+            className={`btn-custom-hover px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition duration-200 ${isManualChecking || updateStatus === 'downloading' ? 'opacity-60' : ''}`}
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1px solid var(--border)',
+              color: 'var(--fg-2)',
+            }}
+            title={t("檢查 WinCMP 最新版本")}
+          >
+            <RefreshCw size={14} className={isManualChecking ? 'animate-spin' : ''} />
+            <span>{isManualChecking ? t('檢查中...') : t('檢查更新')}</span>
+          </button>
+
+          {releaseInfo?.has_update && (updateStatus === 'idle' || updateStatus === 'error') && (
+            <button
+              type="button"
+              onClick={() => updateStore.startUpdate()}
+              className="px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition duration-200 active:scale-[0.98]"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-on)' }}
+            >
+              <CloudDownload size={14} />
+              <span>{updateStatus === 'error' ? t("重試更新") : t("立即更新並重啟")}</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* 內容區：單層卡片 + 分區標題 */}
-      <div className="flex-1 overflow-y-auto p-6 text-xs">
-        <div className="w-full space-y-6">
-
-          {isLoading && !releaseInfo ? (
-            // 輕量骨架屏：僅首次無快取時顯示
-            <div className="space-y-6 animate-pulse select-none">
-              <div className="rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4" style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-lg" style={{ background: 'var(--bg-deep)' }} />
-                  <div className="space-y-2">
-                    <div className="h-4 w-44 rounded" style={{ background: 'var(--bg-deep)' }} />
-                    <div className="h-3 w-56 rounded" style={{ background: 'var(--bg-deep)' }} />
-                  </div>
-                </div>
-                <div className="flex items-center gap-5">
-                  <div className="h-9 w-20 rounded" style={{ background: 'var(--bg-deep)' }} />
-                  <div className="h-9 w-20 rounded" style={{ background: 'var(--bg-deep)' }} />
-                </div>
+      {/* 內容區：單一延伸到底的更新說明卡片 */}
+      <div className="flex-1 min-h-0 flex flex-col p-6 gap-4 overflow-hidden text-xs">
+        {isLoading && !releaseInfo ? (
+          // 輕量骨架屏：對齊正式版單一滿版卡片
+          <div className="flex-1 min-h-0 rounded-xl p-5 flex flex-col animate-pulse select-none" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center justify-between pb-3 mb-4" style={{ borderBottom: '1px solid var(--border)' }}>
+              <div className="flex items-center gap-3">
+                <div className="h-4 w-32 rounded" style={{ background: 'var(--bg-deep)' }} />
+                <div className="h-3.5 w-60 rounded" style={{ background: 'var(--bg-deep)' }} />
               </div>
-              <div className="space-y-3">
-                <div className="h-4 w-28 rounded" style={{ background: 'var(--bg-deep)' }} />
-                <div className="rounded-xl p-6 space-y-3" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
-                  <div className="h-4 w-40 rounded" style={{ background: 'var(--bg-deep)' }} />
-                  <div className="h-3 w-full rounded" style={{ background: 'var(--bg-deep)' }} />
-                  <div className="h-3 w-5/6 rounded" style={{ background: 'var(--bg-deep)' }} />
-                  <div className="h-3 w-4/6 rounded" style={{ background: 'var(--bg-deep)' }} />
-                </div>
-              </div>
+              <div className="h-3.5 w-24 rounded" style={{ background: 'var(--bg-deep)' }} />
             </div>
-          ) : !releaseInfo ? (
-            // 獲取失敗狀態
-            <div className="rounded-xl p-6 flex flex-col items-center justify-center text-center space-y-3 select-none" style={{ background: 'var(--card)', border: '1px solid color-mix(in srgb, var(--status-error) 25%, transparent)', boxShadow: 'var(--shadow-sm)' }}>
+            <div className="space-y-3">
+              <div className="h-4 w-44 rounded" style={{ background: 'var(--bg-deep)' }} />
+              <div className="h-3 w-full rounded" style={{ background: 'var(--bg-deep)' }} />
+              <div className="h-3 w-5/6 rounded" style={{ background: 'var(--bg-deep)' }} />
+              <div className="h-3 w-4/6 rounded" style={{ background: 'var(--bg-deep)' }} />
+            </div>
+          </div>
+        ) : !releaseInfo ? (
+          // 獲取失敗狀態
+          <div className="flex-1 min-h-0 flex items-center justify-center">
+            <div className="rounded-xl p-6 max-w-md w-full flex flex-col items-center justify-center text-center space-y-3 select-none" style={{ backgroundColor: 'var(--card)', border: '1px solid color-mix(in srgb, var(--status-error) 25%, transparent)' }}>
               <Info size={24} style={{ color: 'var(--status-error)' }} />
               <div>
                 <div className="font-semibold text-xs" style={{ color: 'var(--status-error)' }}>{t("無法獲取最新版本資訊")}</div>
@@ -182,191 +202,84 @@ export default function VersionUpdate() {
               <button
                 onClick={() => updateStore.manualCheck()}
                 disabled={isManualChecking}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold border transition duration-150"
-                style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--fg-2)' }}
+                className="btn-custom-hover px-4 py-2 rounded-lg text-xs font-semibold border transition duration-150"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--fg-2)' }}
               >
                 {t("重新嘗試")}
               </button>
             </div>
-          ) : (
-            <>
-              {/* 1. 獨立版本狀態卡 */}
-              <div className="rounded-xl p-5" style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 select-none">
-                  {releaseInfo.has_update ? (
-                    <>
-                      <div className="flex items-center gap-3.5">
-                        <div className="p-2.5 rounded-lg shrink-0" style={{ background: 'color-mix(in srgb, var(--status-info) 15%, transparent)', color: 'var(--status-info)' }}>
-                          <ArrowUpCircle size={20} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-sm" style={{ color: 'var(--status-info)' }}>
-                            {t("有新版本可更新：%s", releaseInfo.latest_version)}
-                          </h3>
-                          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                            {t("目前 %s -> 最新 %s · %s", currentVersion || '---', releaseInfo.latest_version, publishedDate)}
-                          </p>
-                        </div>
-                      </div>
-                      {updateStatus === 'idle' && (
-                        <button
-                          onClick={() => updateStore.startUpdate()}
-                          className="px-5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition duration-200 active:scale-[0.98] shrink-0 version-update-btn"
-                          style={{ background: 'var(--accent)', color: 'var(--accent-on)', boxShadow: 'var(--shadow-md)' }}
-                        >
-                          <span>{t("立即更新")}</span>
-                        </button>
-                      )}
-                    </>
-                  ) : isDevHigher ? (
-                    <>
-                      <div className="flex items-center gap-3.5">
-                        <div className="p-2.5 rounded-lg shrink-0" style={{ background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent)' }}>
-                          <Sparkles size={20} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-sm" style={{ color: 'var(--accent)' }}>{t("開發預覽版本")}</h3>
-                          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                            {t("本機 %s 高於官方最新 %s", currentVersion, releaseInfo.latest_version)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-5 shrink-0 pr-1">
-                        <div className="flex flex-col items-end">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>{t("當前版本")}</span>
-                          <span className="text-sm font-bold mt-0.5" style={{ color: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>{currentVersion || '---'}</span>
-                        </div>
-                        <div className="h-7 w-[1px]" style={{ background: 'var(--border-soft)' }} />
-                        <div className="flex flex-col items-end">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>{t("官方最新")}</span>
-                          <span className="text-sm font-bold mt-0.5" style={{ color: 'var(--fg-2)', fontFamily: 'var(--font-mono)' }}>{releaseInfo.latest_version}</span>
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-3.5">
-                        <div className="p-2.5 rounded-lg shrink-0" style={{ background: 'color-mix(in srgb, var(--status-ok) 15%, transparent)', color: 'var(--status-ok)' }}>
-                          <Check size={20} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-sm" style={{ color: 'var(--status-ok)' }}>{t("目前已是最新版本")}</h3>
-                          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                            {t("最新發布 %s · %s", releaseInfo.latest_version, publishedDate)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-5 shrink-0 pr-1">
-                        <div className="flex flex-col items-end">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>{t("當前版本")}</span>
-                          <span className="text-sm font-bold mt-0.5" style={{ color: 'var(--fg)', fontFamily: 'var(--font-mono)' }}>{currentVersion || '---'}</span>
-                        </div>
-                        <div className="h-7 w-[1px]" style={{ background: 'var(--border-soft)' }} />
-                        <div className="flex flex-col items-end">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>{t("最新版本")}</span>
-                          <span className="text-sm font-bold mt-0.5" style={{ color: 'var(--fg-2)', fontFamily: 'var(--font-mono)' }}>{releaseInfo.latest_version}</span>
-                        </div>
-                      </div>
-                    </>
-                  )}
+          </div>
+        ) : (
+          <>
+            {/* 下載進度 / 更新完成 / 更新失敗即時回饋（僅執行更新時出現） */}
+            {releaseInfo.has_update && updateStatus === 'downloading' && (
+              <div className="rounded-xl px-4 py-3 space-y-2 shrink-0 select-none" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
+                <div className="flex justify-between items-center text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw size={12} className="animate-spin shrink-0" style={{ color: 'var(--status-info)' }} />
+                    <span>{t("更新準備中...")}</span>
+                  </span>
+                  <span className="tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+                    {downloadProgress.currentMB.toFixed(2)} / {downloadProgress.totalMB.toFixed(2)} MB ({Math.round(downloadProgress.percent * 100)}%)
+                  </span>
                 </div>
-
-                {/* 下載進度條 / 成功 / 失敗（自然展開於狀態卡內部下方） */}
-                {releaseInfo.has_update && updateStatus === 'downloading' && (
-                  <div className="mt-4 pt-4 space-y-2.5" style={{ borderTop: '1px solid var(--border-soft)' }}>
-                    <div className="flex justify-between items-center text-[11px] font-bold uppercase select-none" style={{ color: 'var(--muted)' }}>
-                      <span className="flex items-center gap-1.5">
-                        <RefreshCw size={12} className="animate-spin" style={{ color: 'var(--status-info)' }} />
-                        {t("更新準備中...")}
-                      </span>
-                      <span style={{ fontFamily: 'var(--font-mono)' }}>
-                        {downloadProgress.currentMB.toFixed(2)} MB / {downloadProgress.totalMB.toFixed(2)} MB ({Math.round(downloadProgress.percent * 100)}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-2 rounded-full overflow-hidden" style={{ background: 'var(--bg-deep)', border: '1px solid var(--border)' }}>
-                      <div
-                        className="h-full rounded-full transition-all duration-150 ease-out animate-pulse"
-                        style={{ background: 'var(--status-info)', width: `${downloadProgress.percent * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {releaseInfo.has_update && updateStatus === 'completed' && (
-                  <div className="mt-4 pt-4 font-semibold flex items-center gap-2" style={{ borderTop: '1px solid var(--border-soft)', color: 'var(--status-ok)' }}>
-                    <Check size={16} />
-                    <span>{t("更新成功，即將重啟...")}</span>
-                  </div>
-                )}
-
-                {releaseInfo.has_update && updateStatus === 'error' && (
-                  <div className="mt-4 pt-4 space-y-3" style={{ borderTop: '1px solid var(--border-soft)' }}>
-                    <div className="flex flex-col gap-1" style={{ color: 'var(--status-error)' }}>
-                      <span className="font-bold text-xs">{t("更新失敗")}</span>
-                      <span className="text-[11px] opacity-85" style={{ fontFamily: 'var(--font-mono)' }}>{errorMessage}</span>
-                    </div>
-
-                    <div className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
-                      {t("提示：如果因防毒軟體攔截或系統權限不足導致自動更新失敗，建議您前往 GitHub 手動下載最新版本的 ZIP 壓縮包，解壓覆蓋即可。")}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => updateStore.startUpdate()}
-                        className="btn-custom-hover px-4 py-2 rounded-lg font-semibold transition duration-200 text-xs active:scale-[0.98]"
-                        style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
-                      >
-                        <span>{t("重試更新")}</span>
-                      </button>
-                      <button
-                        onClick={() => BrowserOpenURL(releaseRepoUrl)}
-                        className="px-4 py-2 rounded-lg font-semibold transition duration-200 text-xs active:scale-[0.98]"
-                        style={{ background: 'color-mix(in srgb, var(--status-info) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--status-info) 20%, transparent)', color: 'var(--status-info)' }}
-                      >
-                        <span>{t("手動下載 ZIP 更新")}</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-deep)', border: '1px solid var(--border)' }}>
+                  <div
+                    className="h-full rounded-full transition-all duration-150 ease-out"
+                    style={{ background: 'var(--status-info)', width: `${downloadProgress.percent * 100}%` }}
+                  />
+                </div>
               </div>
+            )}
 
-              {/* SmartScreen 獨立提醒條 */}
-              {releaseInfo.has_update && (
-                <div className="p-3.5 rounded-xl flex gap-3 text-xs" style={{ background: 'color-mix(in srgb, var(--status-warn) 8%, var(--card))', border: '1px solid color-mix(in srgb, var(--status-warn) 20%, transparent)', color: 'var(--status-warn)' }}>
-                  <ShieldAlert size={16} className="shrink-0 mt-0.5 opacity-85" />
-                  <div className="leading-normal">
-                    {t("更新重啟後若遇到 Windows SmartScreen 警告，請點選「其他資訊」並選擇「仍要執行」。")}
-                  </div>
+            {releaseInfo.has_update && updateStatus === 'completed' && (
+              <div className="rounded-xl px-4 py-3 text-xs font-semibold flex items-center gap-2 shrink-0 select-none" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)', color: 'var(--status-ok)' }}>
+                <Check size={14} className="shrink-0" />
+                <span>{t("更新成功，即將重啟...")}</span>
+              </div>
+            )}
+
+            {releaseInfo.has_update && updateStatus === 'error' && (
+              <div className="rounded-xl px-4 py-3 space-y-1 shrink-0" style={{ backgroundColor: 'var(--card)', border: '1px solid color-mix(in srgb, var(--status-error) 30%, transparent)' }}>
+                <div className="text-xs font-semibold" style={{ color: 'var(--status-error)' }}>
+                  {t("更新失敗")}{errorMessage ? `: ${errorMessage}` : ''}
                 </div>
-              )}
+                <div className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  {t("提示：如果因防毒軟體攔截或系統權限不足導致自動更新失敗，建議您前往 GitHub 手動下載最新版本的 ZIP 壓縮包，解壓覆蓋即可。")}
+                </div>
+              </div>
+            )}
 
-              {/* 2. 版本更新說明分區（分區標題 + 單層卡片） */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between pb-2 select-none" style={{ borderBottom: '1px solid var(--border-soft)' }}>
-                  <h3 className="font-bold text-sm" style={{ color: 'var(--fg-2)' }}>
-                    {releaseInfo.has_update ? t("新版本更新說明") : t("版本更新說明")}
+            {/* 更新說明卡片：對齊系統設定卡片風格（p-5、標題圖示與底線），一路延伸至底部 */}
+            <div className="rounded-xl p-5 flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
+              <div className="flex items-center justify-between gap-4 pb-3 select-none shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
+                <div className="flex items-baseline gap-3 min-w-0">
+                  <h3 className="font-bold text-sm flex items-center gap-2 shrink-0" style={{ color: 'var(--fg)' }}>
+                    <FileText size={14} style={{ color: 'var(--accent)' }} />
+                    <span>{releaseInfo.has_update ? t("新版本更新說明") : t("版本更新說明")}</span>
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => BrowserOpenURL(releaseRepoUrl)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold transition-opacity hover:opacity-80"
-                    style={{ color: 'var(--status-info)' }}
-                  >
-                    <span>{t("在 GitHub 查看")}</span>
-                    <ExternalLink size={12} />
-                  </button>
+                  <span className="text-xs truncate" style={{ color: 'var(--muted)' }}>
+                    {summaryText}
+                  </span>
                 </div>
-
-                <div
-                  className="rounded-xl p-6 leading-normal text-xs"
-                  style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}
-                  dangerouslySetInnerHTML={{ __html: getNotesContent() || `<span style="color:var(--muted)">${t("無詳細更新說明")}</span>` }}
-                />
+                <button
+                  type="button"
+                  onClick={() => BrowserOpenURL(releaseRepoUrl)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold leading-none rounded-sm outline-none transition-opacity hover:opacity-70 focus-visible:ring-1 focus-visible:ring-[var(--status-info)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] shrink-0"
+                  style={{ color: 'var(--status-info)' }}
+                >
+                  <span>{t("在 GitHub 查看")}</span>
+                  <ExternalLink size="0.85em" className="shrink-0 opacity-70" />
+                </button>
               </div>
-            </>
-          )}
 
-        </div>
+              <div
+                className="flex-1 min-h-0 overflow-y-auto pt-4 pr-1 leading-normal text-xs select-text"
+                dangerouslySetInnerHTML={{ __html: getNotesContent() || `<span style="color:var(--muted)">${t("無詳細更新說明")}</span>` }}
+              />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
