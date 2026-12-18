@@ -373,7 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderReleaseInfo(data) {
-        const tagName = data.tag_name || 'v2.1.11';
+        const tagName = data.tag_name || '—';
         latestTagEl.innerText = tagName;
         downloadBtn.href = data.exe_url || `https://github.com/${owner}/${repo}/releases/latest`;
 
@@ -390,7 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderFallback() {
-        latestTagEl.innerText = 'v2.1.11';
+        latestTagEl.innerText = '—';
         downloadBtn.href = `https://github.com/${owner}/${repo}/releases/latest`;
         changelogLoading.style.display = 'none';
         changelogContent.style.display = 'block';
