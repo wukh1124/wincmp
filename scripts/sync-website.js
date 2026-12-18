@@ -46,13 +46,16 @@ function syncWebsite() {
         console.warn('[1/3] 警告: 未找到根目錄 icon.svg');
     }
 
-    // 2. 同步截圖
+    // 2. 同步截圖（先清理對應主題目標目錄，避免殘留舊版截圖）
     const themes = ['dark', 'sketch'];
     let copiedThemes = 0;
     for (const theme of themes) {
         const src = path.join(SCREENSHOT_SRC, theme);
         const dst = path.join(SCREENSHOT_DST, theme);
         if (fs.existsSync(src)) {
+            if (fs.existsSync(dst)) {
+                fs.rmSync(dst, { recursive: true, force: true });
+            }
             copyDirSync(src, dst);
             copiedThemes++;
             console.log(`[2/3] 已同步截圖: screenshot/${theme}/ -> website/screenshot/${theme}/`);

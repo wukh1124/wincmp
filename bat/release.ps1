@@ -310,6 +310,25 @@ Write-Host "    -> Generated checksums.txt at: $ChecksumsFile" -ForegroundColor 
 # Return to root
 Set-Location -Path $ProjectRoot
 
+# 11. Sync local website assets (screenshot/, favicon.svg, release.json) for local preview
+if (-not $env:GITHUB_ACTIONS) {
+    Write-Host "[11] Syncing local website assets..." -ForegroundColor Gray
+    $SyncWebsiteScript = Join-Path $ProjectRoot "scripts\sync-website.js"
+    $nodeCheck = Get-Command "node" -ErrorAction SilentlyContinue
+    if ($nodeCheck -and (Test-Path -LiteralPath $SyncWebsiteScript)) {
+        try {
+            & node $SyncWebsiteScript
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "    [Warn] sync-website.js exited with code $LASTEXITCODE" -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "    [Warn] Failed to sync local website assets: $_" -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "    [Warn] Skipping website sync (node or scripts\sync-website.js not found)." -ForegroundColor Yellow
+    }
+}
+
 Write-Host "===================================================" -ForegroundColor Green
 Write-Host "[Success] Automated release completed successfully!" -ForegroundColor Green
 Write-Host "Saved to: $ZipFile" -ForegroundColor Green
