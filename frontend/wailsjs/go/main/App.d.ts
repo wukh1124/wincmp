@@ -89,6 +89,8 @@ export function RefreshDetailedResources():Promise<resource.DetailedResources>;
 
 export function ReloadCaddy():Promise<void>;
 
+export function RemoveStaleDependencyVersion(arg1:string,arg2:string):Promise<void>;
+
 export function RemoveStalePHPPatch(arg1:string):Promise<void>;
 
 export function ResizeTerminal(arg1:string,arg2:number,arg3:number):Promise<void>;

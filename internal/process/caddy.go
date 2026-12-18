@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"wincmp/internal/i18n"
 )
@@ -16,6 +17,15 @@ const caddyServiceKey = "caddy"
 func (m *Manager) StartCaddy(version, exePath string) error {
 	if m.IsRunning(caddyServiceKey) {
 		return fmt.Errorf("%s", i18n.T("Caddy 已經在運行中"))
+	}
+
+	// 啟動前自癒：清理 bin/caddy 下未被追蹤的殘留 caddy.exe，避免 Port 80/443/2019 衝突
+	caddyBaseDir := filepath.Join(m.baseDir, "bin", "caddy")
+	if procs, err := FindProcessesInDir(caddyBaseDir, "caddy.exe"); err == nil && len(procs) > 0 {
+		m.log("caddy", "%s", i18n.Tfmt("偵測到 %d 個殘留 Caddy 行程，正在自動清理...", len(procs)))
+		if _, termErr := TerminateProcessesInDir(caddyBaseDir, 3*time.Second, "caddy.exe"); termErr != nil {
+			m.errorLog("caddy", i18n.T("清理殘留 Caddy 行程失敗"), termErr)
+		}
 	}
 
 	configPath := filepath.Join(m.baseDir, "conf", "Caddyfile")

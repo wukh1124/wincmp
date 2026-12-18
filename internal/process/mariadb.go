@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"wincmp/internal/i18n"
 )
@@ -88,6 +89,15 @@ func (m *Manager) StartMariaDBAsync(
 		if m.IsRunning(serviceKey) {
 			errCh <- fmt.Errorf("%s", i18n.Tfmt("%s 已經在運行中", displayName))
 			return
+		}
+
+		// 內建模式啟動前自癒：若偵測到其他版本或殘留 mariadbd.exe 仍在背景運行，先優雅關閉並等待釋放檔案鎖
+		if !external {
+			effectivePort := port
+			if effectivePort <= 0 {
+				effectivePort = 3306
+			}
+			m.ensureNoOtherMariaDBRunning(version, effectivePort)
 		}
 
 		var exePath, dataDir, myIniPath string
@@ -208,25 +218,119 @@ func (m *Manager) StopMariaDB(
 
 	m.log("mariadb", "%s", i18n.Tfmt("🛑 停止 %s...", displayName))
 
-	var adminExe string
+	var adminExe, waitDir, dbExeName string
 	if external {
+		dbExeName = m.getDBExecutableName(externalType)
 		adminExe = filepath.Join(externalBasedir, "bin", m.getAdminExecutableName(externalType))
+		waitDir = externalBasedir
 	} else {
-		adminExe = filepath.Join(m.baseDir, "bin", "mariadb", "mariadb-"+version, "bin", m.getAdminExecutableName("mariadb"))
+		dbExeName = m.getDBExecutableName("mariadb")
+		waitDir = filepath.Join(m.baseDir, "bin", "mariadb", "mariadb-"+version)
+		adminExe = filepath.Join(waitDir, "bin", m.getAdminExecutableName("mariadb"))
+	}
+
+	effectivePort := port
+	if effectivePort <= 0 {
+		effectivePort = 3306
 	}
 
 	m.markStopping(serviceKey)
-	shutdownCmd := m.createCommand(adminExe, "-u", "root", "-P", fmt.Sprintf("%d", port), "shutdown")
+	shutdownCmd := m.createCommand(adminExe, "-u", "root", "-P", fmt.Sprintf("%d", effectivePort), "shutdown")
 	if err := shutdownCmd.Run(); err != nil {
 		m.errorLog("mariadb", i18n.T("admin shutdown 失敗，改用強制終止"), err)
 		if err := m.stopService(serviceKey); err != nil {
 			m.errorLog("mariadb", i18n.Tfmt("%s 停止失敗", displayName), err)
 			return err
 		}
+		WaitForProcessesInDirExit(waitDir, 5*time.Second, dbExeName)
 	} else {
-		m.unregister(serviceKey)
+		// mariadb-admin shutdown 返回 0 僅代表送達指令，須等待 mariadbd 完成 InnoDB flush 並真正退出釋放檔案鎖
+		WaitForProcessesInDirExit(waitDir, 10*time.Second, dbExeName)
+		if procs, findErr := FindProcessesInDir(waitDir, dbExeName); findErr == nil && len(procs) > 0 {
+			m.log("mariadb", "%s", i18n.T("等待 MariaDB 優雅關閉逾時，改用強制終止"))
+			if err := m.stopService(serviceKey); err != nil {
+				m.errorLog("mariadb", i18n.Tfmt("%s 停止失敗", displayName), err)
+				return err
+			}
+			WaitForProcessesInDirExit(waitDir, 3*time.Second, dbExeName)
+		} else {
+			m.unregister(serviceKey)
+		}
 	}
 
 	m.log("mariadb", "%s", i18n.Tfmt("✅ %s 已停止", displayName))
 	return nil
+}
+
+// StopAllBundledMariaDB 停止所有運行中的內建 MariaDB 版本及 bin/mariadb 下的殘留行程。
+// 回傳停止前是否曾有內建 MariaDB 運行（供依賴更新流程決定安裝後是否自動重啟）。
+func (m *Manager) StopAllBundledMariaDB(port int) bool {
+	effectivePort := port
+	if effectivePort <= 0 {
+		effectivePort = 3306
+	}
+
+	wasRunning := false
+	for _, key := range m.GetRunningKeysByPrefix("mariadb-") {
+		if key == MariaDBExternalServiceKey {
+			continue
+		}
+		wasRunning = true
+		ver := strings.TrimPrefix(key, "mariadb-")
+		if err := m.StopMariaDB(ver, false, "", "", effectivePort); err != nil {
+			m.errorLog("mariadb", i18n.Tfmt("停止舊版 MariaDB %s 失敗", ver), err)
+		}
+	}
+
+	mariadbBaseDir := filepath.Join(m.baseDir, "bin", "mariadb")
+	if procs, err := FindProcessesInDir(mariadbBaseDir, "mariadbd.exe"); err == nil && len(procs) > 0 {
+		wasRunning = true
+		m.gracefulStopOrphanMariaDB(mariadbBaseDir, procs, effectivePort)
+	}
+
+	return wasRunning
+}
+
+// ensureNoOtherMariaDBRunning 啟動指定內建 MariaDB 版本前，確認無其他版本或殘留 mariadbd.exe 佔用資料目錄與 Port。
+func (m *Manager) ensureNoOtherMariaDBRunning(targetVersion string, port int) {
+	targetKey := MariaDBServiceKey(targetVersion)
+
+	for _, key := range m.GetRunningKeysByPrefix("mariadb-") {
+		if key == targetKey || key == MariaDBExternalServiceKey {
+			continue
+		}
+		otherVer := strings.TrimPrefix(key, "mariadb-")
+		m.log("mariadb", "%s", i18n.Tfmt("偵測到舊版 MariaDB %s 仍在背景運行，正在自動優雅關閉...", otherVer))
+		if err := m.StopMariaDB(otherVer, false, "", "", port); err != nil {
+			m.errorLog("mariadb", i18n.Tfmt("自動關閉舊版 MariaDB %s 失敗", otherVer), err)
+		}
+	}
+
+	mariadbBaseDir := filepath.Join(m.baseDir, "bin", "mariadb")
+	if procs, err := FindProcessesInDir(mariadbBaseDir, "mariadbd.exe"); err == nil && len(procs) > 0 {
+		m.log("mariadb", "%s", i18n.Tfmt("偵測到 %d 個未受控的殘留 MariaDB 行程，正在嘗試優雅關閉...", len(procs)))
+		m.gracefulStopOrphanMariaDB(mariadbBaseDir, procs, port)
+	}
+}
+
+// gracefulStopOrphanMariaDB 嘗試以同目錄的 mariadb-admin.exe 優雅關閉殘留行程，超時或失敗才強制終止。
+func (m *Manager) gracefulStopOrphanMariaDB(mariadbBaseDir string, procs []ProcessInfo, port int) {
+	if len(procs) > 0 {
+		adminExe := filepath.Join(filepath.Dir(procs[0].ImagePath), "mariadb-admin.exe")
+		if _, err := os.Stat(adminExe); err == nil {
+			shutdownCmd := m.createCommand(adminExe, "-u", "root", "-P", fmt.Sprintf("%d", port), "shutdown")
+			if err := shutdownCmd.Run(); err == nil {
+				WaitForProcessesInDirExit(mariadbBaseDir, 8*time.Second, "mariadbd.exe")
+			}
+		}
+	}
+
+	if remaining, err := FindProcessesInDir(mariadbBaseDir, "mariadbd.exe"); err == nil && len(remaining) > 0 {
+		pids, termErr := TerminateProcessesInDir(mariadbBaseDir, 3*time.Second, "mariadbd.exe")
+		if termErr != nil {
+			m.errorLog("mariadb", i18n.T("終止殘留 MariaDB 行程失敗"), termErr)
+		} else if len(pids) > 0 {
+			m.log("mariadb", "%s", i18n.Tfmt("已強制終止 %d 個殘留 MariaDB 行程: %v", len(pids), pids))
+		}
+	}
 }

@@ -152,3 +152,81 @@ func TestScanBinDirComposerPharAndBat(t *testing.T) {
 		t.Errorf("預期依版本由新到舊排序 [2.11.2, 2.2.25]，實際為 %+v", res.ComposerList)
 	}
 }
+
+// TestScanBinDirSkippedVersions 驗證各依賴的舊版本分組規則：
+// - PHP / MariaDB 依 Major.Minor 分組（保留不同 LTS / 分支，僅標記同分支舊 patch）
+// - Composer / Caddy / Mailpit / HeidiSQL / Redis / Node 依 Major 分組（保留跨大版本共存，僅標記同 Major 舊版）
+func TestScanBinDirSkippedVersions(t *testing.T) {
+	baseDir := t.TempDir()
+	mustWrite := func(rel string) {
+		t.Helper()
+		full := filepath.Join(baseDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatalf("建立目錄失敗: %v", err)
+		}
+		if err := os.WriteFile(full, []byte("stub"), 0755); err != nil {
+			t.Fatalf("寫入檔案失敗: %v", err)
+		}
+	}
+
+	// Composer: 1.10.27 (保留), 2.11.2 (應標記清理), 2.11.4 (保留)
+	mustWrite("bin/composer/composer-1.10.27/composer.phar")
+	mustWrite("bin/composer/composer-2.11.2/composer.phar")
+	mustWrite("bin/composer/composer-2.11.4/composer.phar")
+
+	// MariaDB: 10.11.9 (不同 Major.Minor 保留), 11.4.10 / 11.4.13 (應標記清理), 11.4.14 (保留)
+	mustWrite("bin/mariadb/mariadb-10.11.9/bin/mariadbd.exe")
+	mustWrite("bin/mariadb/mariadb-11.4.10/bin/mariadbd.exe")
+	mustWrite("bin/mariadb/mariadb-11.4.13/bin/mariadbd.exe")
+	mustWrite("bin/mariadb/mariadb-11.4.14/bin/mariadbd.exe")
+
+	// HeidiSQL: 12.22 (應標記清理), 12.23 (保留)
+	mustWrite("bin/heidisql/heidisql-12.22/heidisql.exe")
+	mustWrite("bin/heidisql/heidisql-12.23/heidisql.exe")
+
+	// Mailpit: 1.34.0 (應標記清理), 1.35.0 (保留)
+	mustWrite("bin/mailpit/mailpit-1.34.0/mailpit.exe")
+	mustWrite("bin/mailpit/mailpit-1.35.0/mailpit.exe")
+
+	// Caddy: 2.10.2 (應標記清理), 2.11.9 (保留)
+	mustWrite("bin/caddy/caddy-2.10.2/caddy.exe")
+	mustWrite("bin/caddy/caddy-2.11.9/caddy.exe")
+
+	// Node: 20.18.0 (不同 Major 保留), 24.23.0 (應標記清理), 24.24.0 (保留)
+	mustWrite("bin/node/node-20.18.0/npm.cmd")
+	mustWrite("bin/node/node-24.23.0/npm.cmd")
+	mustWrite("bin/node/node-24.24.0/npm.cmd")
+
+	// PHP: 8.3.38 (保留), 8.4.28 (應標記清理), 8.4.29 (保留)
+	mustWrite("bin/php/php-8.3.38/php-cgi.exe")
+	mustWrite("bin/php/php-8.4.28/php-cgi.exe")
+	mustWrite("bin/php/php-8.4.29/php-cgi.exe")
+
+	InvalidateScanCache()
+	res, err := ScanBinDir(baseDir)
+	if err != nil {
+		t.Fatalf("ScanBinDir 失敗: %v", err)
+	}
+
+	assertSliceEq := func(name string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Errorf("%s: 預期 %v，實際 %v", name, want, got)
+			return
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("%s[%d]: 預期 %s，實際 %s", name, i, want[i], got[i])
+			}
+		}
+	}
+
+	assertSliceEq("composer", res.SkippedVersions["composer"], []string{"2.11.2"})
+	assertSliceEq("mariadb", res.SkippedVersions["mariadb"], []string{"11.4.13", "11.4.10"})
+	assertSliceEq("heidisql", res.SkippedVersions["heidisql"], []string{"12.22"})
+	assertSliceEq("mailpit", res.SkippedVersions["mailpit"], []string{"1.34.0"})
+	assertSliceEq("caddy", res.SkippedVersions["caddy"], []string{"2.10.2"})
+	assertSliceEq("node", res.SkippedVersions["node"], []string{"24.23.0"})
+	assertSliceEq("php", res.SkippedVersions["php"], []string{"8.4.28"})
+	assertSliceEq("SkippedPHP", res.SkippedPHP, []string{"8.4.28"})
+}

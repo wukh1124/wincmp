@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"wincmp/internal/i18n"
 )
@@ -20,6 +21,15 @@ func RedisServiceKey() string {
 func (m *Manager) StartRedis(version, exePath string, port int) error {
 	if m.IsRunning(redisServiceKey) {
 		return fmt.Errorf("%s", i18n.T("Redis 已經在運行中"))
+	}
+
+	// 啟動前自癒：清理 bin/redis 下未被追蹤的殘留 redis-server.exe，避免 Port 衝突
+	redisBaseDir := filepath.Join(m.baseDir, "bin", "redis")
+	if procs, err := FindProcessesInDir(redisBaseDir, "redis-server.exe"); err == nil && len(procs) > 0 {
+		m.log("redis", "%s", i18n.Tfmt("偵測到 %d 個殘留 Redis 行程，正在自動清理...", len(procs)))
+		if _, termErr := TerminateProcessesInDir(redisBaseDir, 3*time.Second, "redis-server.exe"); termErr != nil {
+			m.errorLog("redis", i18n.T("清理殘留 Redis 行程失敗"), termErr)
+		}
 	}
 
 	if port <= 0 {

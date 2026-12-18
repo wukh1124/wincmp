@@ -37,6 +37,37 @@ func (m *Manager) StartPHPCGI(phpInfo scanner.PHPVersionInfo) error {
 		return fmt.Errorf("%s", i18n.Tfmt("PHP-CGI %s 已經在運行中", phpInfo.Version))
 	}
 
+	// 啟動前自癒：若同 Major.Minor 分支仍有舊 patch 正在運行，先停止以釋放相同的 FastCGI Port 基數
+	if phpInfo.MajorMin != "" {
+		branchPrefix := "php-" + phpInfo.MajorMin + "."
+		for _, runningKey := range m.GetRunningKeysByPrefix(branchPrefix) {
+			if runningKey == serviceKey {
+				continue
+			}
+			oldVer := strings.TrimPrefix(runningKey, "php-")
+			m.log("php", "%s", i18n.Tfmt("偵測到同分支舊版 PHP-CGI %s 仍在運行，正在自動停止...", oldVer))
+			if err := m.StopPHPCGI(oldVer); err != nil {
+				m.errorLog("php", i18n.Tfmt("停止同分支舊版 PHP-CGI %s 失敗", oldVer), err)
+			}
+		}
+		phpBaseDir := filepath.Join(m.baseDir, "bin", "php")
+		if entries, err := os.ReadDir(phpBaseDir); err == nil {
+			for _, entry := range entries {
+				if !entry.IsDir() || !strings.HasPrefix(entry.Name(), branchPrefix) {
+					continue
+				}
+				if entry.Name() == "php-"+phpInfo.Version {
+					continue
+				}
+				oldDir := filepath.Join(phpBaseDir, entry.Name())
+				if procs, findErr := FindProcessesInDir(oldDir, "php-cgi.exe"); findErr == nil && len(procs) > 0 {
+					m.log("php", "%s", i18n.Tfmt("偵測到 %d 個殘留舊版 PHP-CGI (%s) 行程，正在自動清理...", len(procs), entry.Name()))
+					_, _ = TerminateProcessesInDir(oldDir, 2*time.Second, "php-cgi.exe")
+				}
+			}
+		}
+	}
+
 	ports := phpInfo.GetPHPPorts()
 	m.log("php", "%s", i18n.Tfmt("🚀 啟動 PHP-CGI %s (%d 個行程)...", phpInfo.Version, len(ports)))
 	m.log("php", "%s", i18n.Tfmt("  執行檔: %s", phpInfo.ExePath))

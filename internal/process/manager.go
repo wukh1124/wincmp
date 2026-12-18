@@ -95,6 +95,20 @@ func (m *Manager) IsRunning(serviceKey string) bool {
 	return state.Running
 }
 
+// GetRunningKeysByPrefix 回傳所有符合前綴且正在運行的服務 key（鎖內僅複製字串，不做 I/O）
+func (m *Manager) GetRunningKeysByPrefix(prefix string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var keys []string
+	for key, state := range m.services {
+		if state.Running && strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
 // GetPIDs 取得指定服務的所有 PID
 func (m *Manager) GetPIDs(serviceKey string) []int {
 	m.mu.Lock()

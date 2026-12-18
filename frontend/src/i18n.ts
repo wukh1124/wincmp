@@ -808,6 +808,11 @@ export const enTranslations: Record<string, string> = {
   "發現新版 cacert.pem，正在更新 CA 憑證包...": "New cacert.pem available, updating CA certificate bundle...",
   "cacert.pem 已更新至最新版本": "cacert.pem updated to the latest version",
   "更新 cacert.pem 失敗，將繼續使用現有憑證包": "Failed to update cacert.pem; keeping existing certificate bundle",
+  "確定要刪除被取代的舊版 %s v%s 嗎？\n\n路徑: %s\n此目錄已由較新版本取代，刪除不影響目前使用中的版本。": "Are you sure you want to delete the superseded %s v%s?\n\nPath: %s\nThis directory has been replaced by a newer version and deleting it will not affect the active version.",
+  "已清理舊版 %s v%s": "Cleaned up old %s v%s",
+  "清理舊版失敗": "Failed to clean up old version",
+  "這些目錄已被較新版本取代，目前未被使用": "These directories have been replaced by newer versions and are no longer in use",
+  "刪除 bin/%s/%s-%s（不影響使用中的版本）": "Delete bin/%s/%s-%s (does not affect the active version)",
 };
 
 // 格式化函數，支援 %s|%d|%v 等佔位符

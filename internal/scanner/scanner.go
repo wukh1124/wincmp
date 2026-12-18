@@ -53,10 +53,11 @@ type ScanResult struct {
 	MariaDBList  []ServiceInfo
 	MailpitList  []ServiceInfo
 	RedisList    []ServiceInfo
-	NodeList     []ServiceInfo
-	BunList      []ServiceInfo
-	PHPList      []PHPVersionInfo
-	SkippedPHP   []string // 記錄被略過的舊 Patch 版本 (如 "8.2.28")
+	NodeList        []ServiceInfo
+	BunList         []ServiceInfo
+	PHPList         []PHPVersionInfo
+	SkippedPHP      []string            // 記錄被略過的舊 Patch 版本 (如 "8.2.28")，與 SkippedVersions["php"] 同步
+	SkippedVersions map[string][]string // 各依賴同分支／同 Major 可安全清理的舊版本清單 (key: mariadb, caddy, mailpit, redis, composer, heidisql, node, php)
 	// PHPLifecycle 為各 PHP 分支（含未安裝者）的官方支援狀態，供 UI 標示 EOL / 即將停止支援
 	PHPLifecycle  []phpver.Branch
 	HasGlobalNode bool `json:"has_global_node"`
@@ -113,7 +114,9 @@ func InvalidateScanCache() {
 
 // scanBinDirInternal 實際掃描邏輯
 func scanBinDirInternal(baseDir string) (*ScanResult, error) {
-	result := &ScanResult{}
+	result := &ScanResult{
+		SkippedVersions: make(map[string][]string),
+	}
 
 	// 檢測全域 Node 與 Bun 環境
 	if _, err := exec.LookPath("node"); err == nil {
@@ -438,32 +441,149 @@ func scanBinDirInternal(baseDir string) (*ScanResult, error) {
 	}
 
 	sortServiceList(result.CaddyList)
+	if stale := detectStaleServiceVersions(result.CaddyList, false); len(stale) > 0 {
+		result.SkippedVersions["caddy"] = stale
+	}
 	// 只保留最新的 Caddy 版本，避免多個 Caddy 版本同時顯示與啟動造成衝突
 	if len(result.CaddyList) > 1 {
 		result.CaddyList = result.CaddyList[:1]
 	}
 	sortServiceList(result.MariaDBList)
+	if stale := detectStaleServiceVersions(result.MariaDBList, true); len(stale) > 0 {
+		result.SkippedVersions["mariadb"] = stale
+	}
 	// 只保留最新的 MariaDB 版本，避免多個 MariaDB 版本同時顯示與啟動造成衝突
 	if len(result.MariaDBList) > 1 {
 		result.MariaDBList = result.MariaDBList[:1]
 	}
 	sortServiceList(result.ComposerList)
+	if stale := detectStaleServiceVersions(result.ComposerList, false); len(stale) > 0 {
+		result.SkippedVersions["composer"] = stale
+	}
 	sortServiceList(result.HeidiSQLList)
+	if stale := detectStaleServiceVersions(result.HeidiSQLList, false); len(stale) > 0 {
+		result.SkippedVersions["heidisql"] = stale
+	}
 	sortServiceList(result.NodeList)
+	if stale := detectStaleServiceVersions(result.NodeList, false); len(stale) > 0 {
+		result.SkippedVersions["node"] = stale
+	}
 	sortServiceList(result.BunList)
 	sortServiceList(result.MailpitList)
+	if stale := detectStaleServiceVersions(result.MailpitList, false); len(stale) > 0 {
+		result.SkippedVersions["mailpit"] = stale
+	}
 	if len(result.MailpitList) > 1 {
 		result.MailpitList = result.MailpitList[:1]
 	}
 	sortServiceList(result.RedisList)
+	if stale := detectStaleServiceVersions(result.RedisList, false); len(stale) > 0 {
+		result.SkippedVersions["redis"] = stale
+	}
 	if len(result.RedisList) > 1 {
 		result.RedisList = result.RedisList[:1]
+	}
+
+	if len(result.SkippedPHP) > 0 {
+		sort.Slice(result.SkippedPHP, func(i, j int) bool {
+			return compareVersions(result.SkippedPHP[i], result.SkippedPHP[j]) > 0
+		})
+		copied := make([]string, len(result.SkippedPHP))
+		copy(copied, result.SkippedPHP)
+		result.SkippedVersions["php"] = copied
 	}
 
 	// 附上各分支的官方支援狀態，讓 UI 能標示 EOL / 即將停止支援
 	result.PHPLifecycle = phpver.All(time.Now())
 
 	return result, nil
+}
+
+// extractMajor 從完整版本號中擷取主版本 (如 "2.11.4" → "2")
+func extractMajor(version string) string {
+	clean := strings.TrimPrefix(version, "v")
+	clean = strings.Split(clean, "-")[0]
+	parts := strings.SplitN(clean, ".", 2)
+	if len(parts) > 0 {
+		return parts[0]
+	}
+	return clean
+}
+
+// isNumericVersion 檢查版本號是否為純數字分段格式（排除 "latest" 等相容標籤）
+func isNumericVersion(version string) bool {
+	if version == "" {
+		return false
+	}
+	parts := strings.Split(version, ".")
+	if len(parts) < 2 || len(parts) > 4 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		if _, err := strconv.Atoi(p); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// detectStaleServiceVersions 從已掃描的服務清單中，依分組規則找出同組內已被較新版本取代的舊版本。
+// groupByMajorMinor 為 true 時依 Major.Minor 分組（適用不同 LTS 分支如 MariaDB / PHP）；
+// 為 false 時依 Major 分組（跨大版本並存如 Composer 1.x 與 2.x，僅清理同 Major 內舊 Minor/Patch）。
+func detectStaleServiceVersions(list []ServiceInfo, groupByMajorMinor bool) []string {
+	if len(list) < 2 {
+		return nil
+	}
+	versions := make([]string, 0, len(list))
+	for _, item := range list {
+		versions = append(versions, item.Version)
+	}
+	return detectStaleVersions(versions, groupByMajorMinor)
+}
+
+// detectStaleVersions 純函式版本分組比對：同組僅保留最高版本，其餘標記為可清理舊版並由新到舊排序。
+func detectStaleVersions(versions []string, groupByMajorMinor bool) []string {
+	groups := make(map[string][]string)
+	seen := make(map[string]struct{}, len(versions))
+
+	for _, v := range versions {
+		if !isNumericVersion(v) {
+			continue
+		}
+		if _, dup := seen[v]; dup {
+			continue
+		}
+		seen[v] = struct{}{}
+
+		var groupKey string
+		if groupByMajorMinor {
+			groupKey = extractMajorMinor(v)
+		} else {
+			groupKey = extractMajor(v)
+		}
+		groups[groupKey] = append(groups[groupKey], v)
+	}
+
+	var stale []string
+	for _, group := range groups {
+		if len(group) < 2 {
+			continue
+		}
+		sort.Slice(group, func(i, j int) bool {
+			return compareVersions(group[i], group[j]) > 0
+		})
+		stale = append(stale, group[1:]...)
+	}
+
+	if len(stale) > 1 {
+		sort.Slice(stale, func(i, j int) bool {
+			return compareVersions(stale[i], stale[j]) > 0
+		})
+	}
+	return stale
 }
 
 // extractMajorMinor 從完整版本號中擷取主版本.次版本 (如 "8.2.30" → "8.2")

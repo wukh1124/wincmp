@@ -162,6 +162,10 @@ export function ReloadCaddy() {
   return window['go']['main']['App']['ReloadCaddy']();
 }
 
+export function RemoveStaleDependencyVersion(arg1, arg2) {
+  return window['go']['main']['App']['RemoveStaleDependencyVersion'](arg1, arg2);
+}
+
 export function RemoveStalePHPPatch(arg1) {
   return window['go']['main']['App']['RemoveStalePHPPatch'](arg1);
 }

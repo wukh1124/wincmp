@@ -20,8 +20,26 @@ import (
 	"wincmp/internal/scanner"
 )
 
-// phpPatchVersionPattern 限制可清理的 PHP 版本格式（主.次.patch），避免傳入路徑片段
-var phpPatchVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+// staleDepVersionPattern 限制可清理的依賴版本格式（2~4 段純數字，例如 12.22、2.11.2、5.0.14.1），避免傳入路徑片段
+var staleDepVersionPattern = regexp.MustCompile(`^\d+(\.\d+){1,3}$`)
+
+// staleDepSpec 定義允許清理舊版本的依賴白名單與進程保護策略
+type staleDepSpec struct {
+	DisplayName string   // 顯示名稱
+	ExeNames    []string // 需檢查佔用的執行檔名稱（空表示不需檢查）
+	Interactive bool     // true 表示屬互動式工具（如 HeidiSQL / Node 終端），偵測到使用中時只提示不強制終止
+}
+
+var allowedStaleDeps = map[string]staleDepSpec{
+	"php":      {DisplayName: "PHP", ExeNames: []string{"php-cgi.exe"}},
+	"mariadb":  {DisplayName: "MariaDB", ExeNames: []string{"mariadbd.exe"}},
+	"caddy":    {DisplayName: "Caddy", ExeNames: []string{"caddy.exe"}},
+	"mailpit":  {DisplayName: "Mailpit", ExeNames: []string{"mailpit.exe"}},
+	"redis":    {DisplayName: "Redis", ExeNames: []string{"redis-server.exe"}},
+	"composer": {DisplayName: "Composer"},
+	"heidisql": {DisplayName: "HeidiSQL", ExeNames: []string{"heidisql.exe"}, Interactive: true},
+	"node":     {DisplayName: "Node.js", ExeNames: []string{"node.exe"}, Interactive: true},
+}
 
 // getDependencyConfigPath 取得 dependencies.json 的本機存放路徑
 func (a *App) getDependencyConfigPath() string {
@@ -223,6 +241,9 @@ func (a *App) runDependencyDownloadPipeline(key string, item config.DependencyIt
 	}
 	a.handleLog("system", i18n.Tfmt("%s 的 SHA-256 校驗成功！", name))
 
+	// 2.8 下載與完整性校驗確認通過後，才優雅停止運行中的舊版服務，避免下載失敗卻中斷開發環境
+	wasRunning := a.stopDependencyBeforeInstall(key)
+
 	// 3. 解壓縮處理
 	if strings.HasSuffix(destZip, ".zip") {
 		a.handleLog("system", i18n.Tfmt("正在解壓縮 %s...", name))
@@ -358,7 +379,8 @@ func (a *App) runDependencyDownloadPipeline(key string, item config.DependencyIt
 
 	a.handleLog("system", i18n.Tfmt("✅ %s 安裝與配置成功！", name))
 
-	// 4. 重新掃描二進位服務目錄
+	// 4. 清除掃描快取並重新掃描二進位服務目錄
+	scanner.InvalidateScanCache()
 	scanRes, scanErr := scanner.ScanBinDir(a.baseDir)
 	if scanErr != nil {
 		a.handleErrorLog("system", i18n.T("安裝完成後重新掃描 bin 失敗"), scanErr)
@@ -369,10 +391,196 @@ func (a *App) runDependencyDownloadPipeline(key string, item config.DependencyIt
 		// 安裝新 patch 後，舊 patch 已被掃描器標記為 SkippedPHP，UI 上不再有卡片；
 		// 這裡同步停掉它並清除還原狀態，避免留下看不到、也停不掉的幽靈行程。
 		a.reconcilePHPRestoreState()
+
+		// 若更新前該服務原本正在運行，安裝完成後自動以新版本重新啟動
+		if wasRunning {
+			a.restartDependencyAfterInstall(key)
+		}
+		a.emitServicesStatusChanged()
 	}
 
 	// 回報下載成功事件
 	a.emitProgress(key, "completed", 1.0, 0, 0, "")
+}
+
+// parsePHPMajorMinorKey 從依賴 key（如 "php84"、"php_84"、"php_redis_84"）解析主次版本（如 "8.4"）
+func parsePHPMajorMinorKey(key string) string {
+	var suffix string
+	switch {
+	case strings.HasPrefix(key, "php_redis_"):
+		suffix = strings.TrimPrefix(key, "php_redis_")
+	case strings.HasPrefix(key, "php_"):
+		suffix = strings.TrimPrefix(key, "php_")
+	case strings.HasPrefix(key, "php"):
+		suffix = strings.TrimPrefix(key, "php")
+	default:
+		return ""
+	}
+	if len(suffix) == 2 {
+		return string(suffix[0]) + "." + string(suffix[1])
+	}
+	return ""
+}
+
+// stopDependencyBeforeInstall 在安裝／更新依賴前優雅停止所有運行中的同類舊版服務。
+// 回傳更新前該服務是否處於運行中，供安裝完成後決定是否自動重啟。
+func (a *App) stopDependencyBeforeInstall(key string) bool {
+	if a.procMgr == nil {
+		return false
+	}
+
+	binDir := filepath.Join(a.baseDir, "bin")
+
+	switch {
+	case key == "mariadb":
+		// 外部資料庫模式不受內建依賴更新影響
+		if a.appCfg != nil && a.appCfg.Global.MariaDBExternal {
+			return false
+		}
+		port := 3306
+		if a.appCfg != nil && a.appCfg.Global.MariaDBPort > 0 {
+			port = a.appCfg.Global.MariaDBPort
+		}
+		wasRunning := a.procMgr.StopAllBundledMariaDB(port)
+		if wasRunning {
+			a.handleLog("system", i18n.T("更新 MariaDB 前已停止運行中的舊版本，待安裝完成後將自動重啟"))
+		}
+		return wasRunning
+
+	case key == "caddy":
+		if !a.procMgr.IsRunning("caddy") {
+			return false
+		}
+		a.handleLog("system", i18n.T("更新 Caddy 前正在停止運行中的舊版本..."))
+		if err := a.StopCaddy(); err != nil {
+			a.handleErrorLog("system", i18n.T("更新前停止 Caddy 失敗"), err)
+		}
+		process.WaitForProcessesInDirExit(filepath.Join(binDir, "caddy"), 5*time.Second, "caddy.exe")
+		return true
+
+	case key == "mailpit":
+		if !a.procMgr.IsRunning(process.MailpitServiceKey()) {
+			return false
+		}
+		a.handleLog("system", i18n.T("更新 Mailpit 前正在停止運行中的舊版本..."))
+		if err := a.StopMailpit(); err != nil {
+			a.handleErrorLog("system", i18n.T("更新前停止 Mailpit 失敗"), err)
+		}
+		process.WaitForProcessesInDirExit(filepath.Join(binDir, "mailpit"), 5*time.Second, "mailpit.exe")
+		return true
+
+	case key == "redis":
+		if !a.procMgr.IsRunning(process.RedisServiceKey()) {
+			return false
+		}
+		a.handleLog("system", i18n.T("更新 Redis 前正在停止運行中的舊版本..."))
+		if err := a.StopRedis(); err != nil {
+			a.handleErrorLog("system", i18n.T("更新前停止 Redis 失敗"), err)
+		}
+		process.WaitForProcessesInDirExit(filepath.Join(binDir, "redis"), 5*time.Second, "redis-server.exe")
+		return true
+
+	case strings.HasPrefix(key, "php"):
+		targetMajorMin := parsePHPMajorMinorKey(key)
+		if targetMajorMin == "" {
+			return false
+		}
+		branchPrefix := "php-" + targetMajorMin + "."
+		runningKeys := a.procMgr.GetRunningKeysByPrefix(branchPrefix)
+		if len(runningKeys) == 0 {
+			return false
+		}
+		a.handleLog("system", i18n.Tfmt("更新 PHP %s 前正在停止運行中的舊版本...", targetMajorMin))
+		for _, rk := range runningKeys {
+			ver := strings.TrimPrefix(rk, "php-")
+			if err := a.StopPHP(ver); err != nil {
+				a.handleErrorLog("system", i18n.Tfmt("更新前停止 PHP %s 失敗", ver), err)
+			}
+			a.stopPHPProcessesInDir(ver)
+		}
+		return true
+	}
+
+	return false
+}
+
+// restartDependencyAfterInstall 在依賴更新完成並重新掃描後，自動啟動最新版本的對應服務。
+func (a *App) restartDependencyAfterInstall(key string) {
+	if a.procMgr == nil || a.scanRes == nil {
+		return
+	}
+
+	switch {
+	case key == "mariadb":
+		if a.appCfg != nil && a.appCfg.Global.MariaDBExternal {
+			return
+		}
+		if len(a.scanRes.MariaDBList) == 0 {
+			return
+		}
+		info := a.scanRes.MariaDBList[0]
+		a.handleLog("system", i18n.Tfmt("正在自動啟動更新後的 MariaDB %s...", info.Version))
+		if err := a.StartMariaDB(info.Version); err != nil {
+			a.handleErrorLog("mariadb", i18n.Tfmt("更新後自動啟動 MariaDB %s 失敗", info.Version), err)
+		}
+
+	case key == "caddy":
+		if len(a.scanRes.CaddyList) == 0 {
+			return
+		}
+		info := a.scanRes.CaddyList[0]
+		a.handleLog("system", i18n.Tfmt("正在自動啟動更新後的 Caddy %s...", info.Version))
+		if err := a.StartCaddy(info.Version, info.ExePath); err != nil {
+			a.handleErrorLog("caddy", i18n.Tfmt("更新後自動啟動 Caddy %s 失敗", info.Version), err)
+		}
+
+	case key == "mailpit":
+		if len(a.scanRes.MailpitList) == 0 {
+			return
+		}
+		info := a.scanRes.MailpitList[0]
+		smtpPort := 1025
+		httpPort := 8025
+		useDB := false
+		if a.appCfg != nil {
+			if a.appCfg.Global.MailpitSMTPPort > 0 {
+				smtpPort = a.appCfg.Global.MailpitSMTPPort
+			}
+			if a.appCfg.Global.MailpitHTTPPort > 0 {
+				httpPort = a.appCfg.Global.MailpitHTTPPort
+			}
+			useDB = a.appCfg.Global.MailpitUseDB
+		}
+		a.handleLog("system", i18n.Tfmt("正在自動啟動更新後的 Mailpit %s...", info.Version))
+		if err := a.StartMailpit(info.Version, info.ExePath, smtpPort, httpPort, useDB); err != nil {
+			a.handleErrorLog("mailpit", i18n.Tfmt("更新後自動啟動 Mailpit %s 失敗", info.Version), err)
+		}
+
+	case key == "redis":
+		if len(a.scanRes.RedisList) == 0 {
+			return
+		}
+		info := a.scanRes.RedisList[0]
+		a.handleLog("system", i18n.Tfmt("正在自動啟動更新後的 Redis %s...", info.Version))
+		if err := a.StartRedis(info.Version, info.ExePath, a.redisPort()); err != nil {
+			a.handleErrorLog("redis", i18n.Tfmt("更新後自動啟動 Redis %s 失敗", info.Version), err)
+		}
+
+	case strings.HasPrefix(key, "php"):
+		targetMajorMin := parsePHPMajorMinorKey(key)
+		if targetMajorMin == "" {
+			return
+		}
+		for _, phpInfo := range a.scanRes.PHPList {
+			if phpInfo.MajorMin == targetMajorMin {
+				a.handleLog("system", i18n.Tfmt("正在自動啟動更新後的 PHP %s...", phpInfo.Version))
+				if err := a.StartPHP(phpInfo.Version); err != nil {
+					a.handleErrorLog("php", i18n.Tfmt("更新後自動啟動 PHP %s 失敗", phpInfo.Version), err)
+				}
+				break
+			}
+		}
+	}
 }
 
 // emitProgress 發送依賴下載進度事件至 Wails 前端
@@ -484,61 +692,106 @@ func (a *App) installPHPRedisExtension(key string, item config.DependencyItem, p
 	a.handleLog("system", i18n.Tfmt("已成功自動配置 php_redis.dll 至: %s", targetDll))
 }
 
-// RemoveStalePHPPatch 移除同分支已被較新版本取代的舊 patch 目錄。
-// 僅允許刪除掃描結果中被標記為 SkippedPHP 的版本，避免誤刪正在使用中的執行環境。
+// RemoveStalePHPPatch 移除同分支已被較新版本取代的舊 patch 目錄（保留既有 RPC 簽名以維持相容）。
 func (a *App) RemoveStalePHPPatch(version string) error {
-	if !phpPatchVersionPattern.MatchString(version) {
-		return fmt.Errorf("PHP 版本格式無效: %s", version)
+	return a.RemoveStaleDependencyVersion("php", version)
+}
+
+// RemoveStaleDependencyVersion 移除已被同分支／同大版本較新版本取代的舊依賴目錄。
+// 僅允許刪除白名單依賴且於即時掃描結果 SkippedVersions 中列出的版本，避免誤刪使用中環境。
+func (a *App) RemoveStaleDependencyVersion(depKey string, version string) error {
+	spec, ok := allowedStaleDeps[depKey]
+	if !ok {
+		return fmt.Errorf("%s: %s", i18n.T("不支援清理此依賴類型"), depKey)
+	}
+	if !staleDepVersionPattern.MatchString(version) {
+		return fmt.Errorf("%s: %s", i18n.T("依賴版本格式無效"), version)
 	}
 
 	// 一律強制重新掃描：若沿用快取，可能在使用者手動刪掉較新版本後，
 	// 把「其實已成為使用中」的目錄誤判為舊版而刪除。
+	scanner.InvalidateScanCache()
 	res, err := a.ScanServices()
 	if err != nil {
 		return err
 	}
 
-	// 白名單：必須是掃描器判定為「被略過的舊 patch」才可刪除
+	// 白名單：必須是掃描器判定為「被略過的舊版本」才可刪除
 	isStale := false
-	for _, v := range res.SkippedPHP {
+	for _, v := range res.SkippedVersions[depKey] {
 		if v == version {
 			isStale = true
 			break
 		}
 	}
 	if !isStale {
-		return fmt.Errorf("版本 %s 不在可清理清單中（可能正在使用或已不存在）", version)
+		return fmt.Errorf("%s", i18n.Tfmt("版本 %s 不在可清理清單中（可能正在使用或已不存在）", version))
 	}
 
-	phpBaseDir := filepath.Join(a.baseDir, "bin", "php")
-	target := filepath.Join(phpBaseDir, "php-"+version)
+	depBaseDir := filepath.Join(a.baseDir, "bin", depKey)
+	dirName := depKey + "-" + version
+	target := filepath.Join(depBaseDir, dirName)
 
-	// 邊界檢查：解析後仍須位於 bin/php 之下，防止路徑穿越
-	rel, relErr := filepath.Rel(phpBaseDir, target)
+	// 邊界檢查：解析後仍須位於 bin/<depKey> 之下，防止路徑穿越
+	rel, relErr := filepath.Rel(depBaseDir, target)
 	if relErr != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return fmt.Errorf("目標路徑不在 bin/php 之下，已中止: %s", target)
+		return fmt.Errorf("%s: %s", i18n.T("目標路徑超出安全目錄邊界，已中止"), target)
 	}
 	if _, statErr := os.Stat(target); statErr != nil {
-		return fmt.Errorf("找不到目錄: %s", target)
+		return fmt.Errorf("%s: %s", i18n.T("找不到目錄"), target)
 	}
 
-	// 舊版 runtime 若仍被 php-cgi 載入（例如舊面板或 bat 啟動、未被追蹤的孤兒行程），
-	// 直接 RemoveAll 會在第一個被鎖定的 DLL 就失敗並留下半殘目錄，因此先停服務再清殘留行程。
-	a.stopPHPProcessesInDir(version)
+	// 刪除前進程檢查與保護
+	if len(spec.ExeNames) > 0 {
+		if spec.Interactive {
+			// 互動式工具（如 HeidiSQL 視窗或 Node 專案終端）：偵測到佔用時不強制終止，提示使用者先關閉
+			if procs, findErr := process.FindProcessesInDir(target, spec.ExeNames...); findErr == nil && len(procs) > 0 {
+				return fmt.Errorf("%s", i18n.Tfmt("舊版 %s v%s 目前仍有 %d 個程式正在執行，請先關閉後再清理", spec.DisplayName, version, len(procs)))
+			}
+		} else {
+			a.stopStaleServiceInDir(depKey, version, target, spec.ExeNames)
+		}
+	}
 
 	if err := process.RemoveAllWithRetry(target, 3, 200*time.Millisecond); err != nil {
-		if procs, findErr := process.FindProcessesInDir(target, "php-cgi.exe"); findErr == nil && len(procs) > 0 {
-			return fmt.Errorf("%s: %w", i18n.Tfmt("移除舊版 PHP 目錄失敗（仍有 %d 個 PHP-CGI 行程佔用）", len(procs)), err)
+		if len(spec.ExeNames) > 0 {
+			if procs, findErr := process.FindProcessesInDir(target, spec.ExeNames...); findErr == nil && len(procs) > 0 {
+				return fmt.Errorf("%s: %w", i18n.Tfmt("移除舊版 %s 目錄失敗（仍有 %d 個行程佔用）", spec.DisplayName, len(procs)), err)
+			}
 		}
-		return fmt.Errorf("%s: %w", i18n.T("移除舊版 PHP 目錄失敗"), err)
+		return fmt.Errorf("%s: %w", i18n.Tfmt("移除舊版 %s 目錄失敗", spec.DisplayName), err)
 	}
-	a.handleLog("system", i18n.Tfmt("已移除舊版 PHP 執行環境: %s", "php-"+version))
+	a.handleLog("system", i18n.Tfmt("已移除舊版 %s 執行環境: %s", spec.DisplayName, dirName))
 
-	// 重新掃描，讓 UI 立即反映（清單與 SkippedPHP 都會更新）
+	// 重新掃描，讓 UI 立即反映（清單與 SkippedVersions 都會更新）
+	scanner.InvalidateScanCache()
 	if _, err := a.ScanServices(); err != nil {
 		a.handleErrorLog("system", i18n.T("移除後重新掃描失敗"), err)
 	}
 	return nil
+}
+
+// stopStaleServiceInDir 在刪除舊版服務目錄前，優雅停止該目錄的運行中或殘留行程。
+func (a *App) stopStaleServiceInDir(depKey, version, targetDir string, exeNames []string) {
+	switch depKey {
+	case "php":
+		a.stopPHPProcessesInDir(version)
+	case "mariadb":
+		port := 3306
+		if a.appCfg != nil && a.appCfg.Global.MariaDBPort > 0 {
+			port = a.appCfg.Global.MariaDBPort
+		}
+		if a.procMgr != nil && a.procMgr.IsRunning(process.MariaDBServiceKey(version)) {
+			_ = a.procMgr.StopMariaDB(version, false, "", "", port)
+		}
+		if procs, err := process.FindProcessesInDir(targetDir, exeNames...); err == nil && len(procs) > 0 {
+			_, _ = process.TerminateProcessesInDir(targetDir, 3*time.Second, exeNames...)
+		}
+	default:
+		if procs, err := process.FindProcessesInDir(targetDir, exeNames...); err == nil && len(procs) > 0 {
+			_, _ = process.TerminateProcessesInDir(targetDir, 3*time.Second, exeNames...)
+		}
+	}
 }
 
 // UninstallDependency 移除指定本機已安裝的依賴

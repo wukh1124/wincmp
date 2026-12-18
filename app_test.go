@@ -360,3 +360,70 @@ func TestRestorePendingAndServicesSnapshot(t *testing.T) {
 		t.Errorf("RestoreLastState 關閉後 restoreLastState 應清除待恢復狀態，實際為 %+v", snapCleared)
 	}
 }
+
+// TestRemoveStaleDependencyVersion 驗證跨依賴舊版本安全清理：白名單、防路徑穿越、保留跨 Major 版本與正常刪除。
+func TestRemoveStaleDependencyVersion(t *testing.T) {
+	baseDir := t.TempDir()
+	mustWrite := func(rel string) {
+		t.Helper()
+		full := filepath.Join(baseDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatalf("建立目錄失敗: %v", err)
+		}
+		if err := os.WriteFile(full, []byte("stub"), 0755); err != nil {
+			t.Fatalf("寫入檔案失敗: %v", err)
+		}
+	}
+
+	mustWrite("bin/composer/composer-1.10.27/composer.phar")
+	mustWrite("bin/composer/composer-2.11.2/composer.phar")
+	mustWrite("bin/composer/composer-2.11.4/composer.phar")
+	mustWrite("bin/mariadb/mariadb-11.4.13/bin/mariadbd.exe")
+	mustWrite("bin/mariadb/mariadb-11.4.14/bin/mariadbd.exe")
+
+	app := &App{baseDir: baseDir}
+	t.Cleanup(func() {
+		app.runtimeLogMu.Lock()
+		for _, w := range app.runtimeLogWriters {
+			_ = w.Close()
+		}
+		app.runtimeLogMu.Unlock()
+	})
+
+	// 1. 拒絕未在白名單的依賴類型與異常版本格式
+	if err := app.RemoveStaleDependencyVersion("unknown", "1.0.0"); err == nil {
+		t.Error("預期拒絕未在白名單的依賴類型")
+	}
+	if err := app.RemoveStaleDependencyVersion("composer", "../2.11.2"); err == nil {
+		t.Error("預期拒絕包含路徑穿越字元的版本號")
+	}
+
+	// 2. 拒絕刪除跨 Major 共存的 composer 1.10.27 與最新 2.11.4
+	if err := app.RemoveStaleDependencyVersion("composer", "1.10.27"); err == nil {
+		t.Error("預期拒絕刪除跨 Major 共存的 composer 1.10.27")
+	}
+	if err := app.RemoveStaleDependencyVersion("composer", "2.11.4"); err == nil {
+		t.Error("預期拒絕刪除使用中的最新版本 composer 2.11.4")
+	}
+
+	// 3. 允許刪除同 Major 舊版 composer 2.11.2 與同分支舊版 mariadb 11.4.13
+	if err := app.RemoveStaleDependencyVersion("composer", "2.11.2"); err != nil {
+		t.Fatalf("預期可清理 composer 2.11.2，卻失敗: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "bin", "composer", "composer-2.11.2")); !os.IsNotExist(err) {
+		t.Error("composer-2.11.2 目錄應已被刪除")
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "bin", "composer", "composer-1.10.27")); err != nil {
+		t.Error("composer-1.10.27 目錄應被保留")
+	}
+
+	if err := app.RemoveStaleDependencyVersion("mariadb", "11.4.13"); err != nil {
+		t.Fatalf("預期可清理 mariadb 11.4.13，卻失敗: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "bin", "mariadb", "mariadb-11.4.13")); !os.IsNotExist(err) {
+		t.Error("mariadb-11.4.13 目錄應已被刪除")
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "bin", "mariadb", "mariadb-11.4.14")); err != nil {
+		t.Error("mariadb-11.4.14 目錄應被保留")
+	}
+}

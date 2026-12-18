@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"wincmp/internal/i18n"
 )
@@ -20,6 +21,15 @@ func MailpitServiceKey() string {
 func (m *Manager) StartMailpit(version, exePath string, smtpPort, httpPort int, useDB bool) error {
 	if m.IsRunning(mailpitServiceKey) {
 		return fmt.Errorf("%s", i18n.T("Mailpit 已經在運行中"))
+	}
+
+	// 啟動前自癒：清理 bin/mailpit 下未被追蹤的殘留 mailpit.exe，避免 Port 與資料檔鎖衝突
+	mailpitBaseDir := filepath.Join(m.baseDir, "bin", "mailpit")
+	if procs, err := FindProcessesInDir(mailpitBaseDir, "mailpit.exe"); err == nil && len(procs) > 0 {
+		m.log("mailpit", "%s", i18n.Tfmt("偵測到 %d 個殘留 Mailpit 行程，正在自動清理...", len(procs)))
+		if _, termErr := TerminateProcessesInDir(mailpitBaseDir, 3*time.Second, "mailpit.exe"); termErr != nil {
+			m.errorLog("mailpit", i18n.T("清理殘留 Mailpit 行程失敗"), termErr)
+		}
 	}
 
 	args := []string{
