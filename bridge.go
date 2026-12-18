@@ -1903,6 +1903,11 @@ func (a *App) CheckNewVersion(force bool) (*updater.ReleaseInfo, error) {
 	return info, nil
 }
 
+// GetReleaseNotesByTag 按需取得指定版本的雙語更新說明（供版本更新頁下拉切換瀏覽歷史版本）
+func (a *App) GetReleaseNotesByTag(tag string) (*updater.ReleaseHistoryItem, error) {
+	return updater.FetchReleaseNotesByTag(tag)
+}
+
 // StartAutoUpdate 啟動自動下載並更新覆蓋
 func (a *App) StartAutoUpdate(downloadURL string, assetType string) error {
 	a.handleLog("system", i18n.Tfmt("開始下載新版本：%s (類型: %s)...", downloadURL, assetType))

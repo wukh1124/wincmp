@@ -641,6 +641,7 @@ export namespace scanner {
 	    BunList: ServiceInfo[];
 	    PHPList: PHPVersionInfo[];
 	    SkippedPHP: string[];
+	    SkippedVersions: Record<string, Array<string>>;
 	    PHPLifecycle: phpver.Branch[];
 	    has_global_node: boolean;
 	    has_global_bun: boolean;
@@ -661,6 +662,7 @@ export namespace scanner {
 	        this.BunList = this.convertValues(source["BunList"], ServiceInfo);
 	        this.PHPList = this.convertValues(source["PHPList"], PHPVersionInfo);
 	        this.SkippedPHP = source["SkippedPHP"];
+	        this.SkippedVersions = source["SkippedVersions"];
 	        this.PHPLifecycle = this.convertValues(source["PHPLifecycle"], phpver.Branch);
 	        this.has_global_node = source["has_global_node"];
 	        this.has_global_bun = source["has_global_bun"];
@@ -689,6 +691,28 @@ export namespace scanner {
 
 export namespace updater {
 	
+	export class ReleaseHistoryItem {
+	    version: string;
+	    published_at: string;
+	    release_notes: string;
+	    release_notes_zh: string;
+	    release_notes_en: string;
+	    html_url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReleaseHistoryItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.published_at = source["published_at"];
+	        this.release_notes = source["release_notes"];
+	        this.release_notes_zh = source["release_notes_zh"];
+	        this.release_notes_en = source["release_notes_en"];
+	        this.html_url = source["html_url"];
+	    }
+	}
 	export class ReleaseInfo {
 	    has_update: boolean;
 	    latest_version: string;
@@ -699,6 +723,7 @@ export namespace updater {
 	    download_url: string;
 	    asset_type: string;
 	    expected_sha256: string;
+	    recent_releases: ReleaseHistoryItem[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ReleaseInfo(source);
@@ -715,7 +740,26 @@ export namespace updater {
 	        this.download_url = source["download_url"];
 	        this.asset_type = source["asset_type"];
 	        this.expected_sha256 = source["expected_sha256"];
+	        this.recent_releases = this.convertValues(source["recent_releases"], ReleaseHistoryItem);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

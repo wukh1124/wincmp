@@ -1,6 +1,15 @@
-import { CheckNewVersion, GetAppVersion, StartAutoUpdate } from '../../wailsjs/go/main/App';
+import { CheckNewVersion, GetAppVersion, GetReleaseNotesByTag, StartAutoUpdate } from '../../wailsjs/go/main/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { t } from '../i18n';
+
+export interface ReleaseHistoryItem {
+  version: string;
+  published_at: string;
+  release_notes: string;
+  release_notes_zh: string;
+  release_notes_en: string;
+  html_url: string;
+}
 
 export interface ReleaseInfo {
   has_update: boolean;
@@ -11,6 +20,7 @@ export interface ReleaseInfo {
   published_at: string;
   download_url: string;
   asset_type: string;
+  recent_releases?: ReleaseHistoryItem[];
 }
 
 export interface DownloadProgress {
@@ -24,6 +34,8 @@ export type UpdateStatus = 'idle' | 'downloading' | 'completed' | 'error';
 export interface UpdateState {
   currentVersion: string;
   releaseInfo: ReleaseInfo | null;
+  selectedVersion: string;
+  loadingNotesVersion: string | null;
   isLoading: boolean;
   isManualChecking: boolean;
   updateStatus: UpdateStatus;
@@ -40,6 +52,8 @@ class UpdateStore {
   private state: UpdateState = {
     currentVersion: '',
     releaseInfo: null,
+    selectedVersion: '',
+    loadingNotesVersion: null,
     isLoading: true,
     isManualChecking: false,
     updateStatus: 'idle',
@@ -107,6 +121,7 @@ class UpdateStore {
         this.setState({
           currentVersion: ver,
           releaseInfo,
+          selectedVersion: this.state.selectedVersion || releaseInfo?.latest_version || '',
           isLoading: false,
         });
         window.dispatchEvent(new CustomEvent('wincmp_has_update', { detail: !!releaseInfo?.has_update }));
@@ -121,10 +136,69 @@ class UpdateStore {
     try {
       const info = await CheckNewVersion(false);
       const releaseInfo = info as ReleaseInfo;
-      this.setState({ releaseInfo, isLoading: false });
+      const keepSelected =
+        this.state.selectedVersion &&
+        releaseInfo?.recent_releases?.some((r) => r.version === this.state.selectedVersion);
+      this.setState({
+        releaseInfo,
+        selectedVersion: keepSelected ? this.state.selectedVersion : (releaseInfo?.latest_version || ''),
+        isLoading: false,
+      });
       window.dispatchEvent(new CustomEvent('wincmp_has_update', { detail: !!releaseInfo?.has_update }));
     } catch (err) {
       console.error('靜默同步版本資訊失敗:', err);
+    }
+  }
+
+  public async selectVersion(version: string): Promise<void> {
+    const { releaseInfo } = this.state;
+    if (!releaseInfo || !version) return;
+
+    this.setState({ selectedVersion: version });
+
+    // 最新版或已載入雙語說明的歷史版本直接顯示
+    if (version === releaseInfo.latest_version) {
+      if (this.state.loadingNotesVersion) {
+        this.setState({ loadingNotesVersion: null });
+      }
+      return;
+    }
+
+    const target = releaseInfo.recent_releases?.find((r) => r.version === version);
+    if (!target || target.release_notes_zh || target.release_notes_en) {
+      if (this.state.loadingNotesVersion) {
+        this.setState({ loadingNotesVersion: null });
+      }
+      return;
+    }
+
+    this.setState({ loadingNotesVersion: version });
+    try {
+      const detailed = (await GetReleaseNotesByTag(version)) as ReleaseHistoryItem;
+      const latestInfo = this.state.releaseInfo;
+      if (latestInfo && latestInfo.recent_releases) {
+        const updatedList = latestInfo.recent_releases.map((item) =>
+          item.version === version
+            ? {
+                ...item,
+                release_notes: detailed.release_notes || item.release_notes,
+                release_notes_zh: detailed.release_notes_zh || item.release_notes_zh,
+                release_notes_en: detailed.release_notes_en || item.release_notes_en,
+                published_at: detailed.published_at || item.published_at,
+                html_url: detailed.html_url || item.html_url,
+              }
+            : item
+        );
+        this.setState({
+          releaseInfo: { ...latestInfo, recent_releases: updatedList },
+          loadingNotesVersion: this.state.loadingNotesVersion === version ? null : this.state.loadingNotesVersion,
+        });
+      }
+    } catch (err) {
+      console.error(`讀取歷史版本 ${version} 更新說明失敗:`, err);
+      if (this.state.loadingNotesVersion === version) {
+        this.setState({ loadingNotesVersion: null });
+      }
     }
   }
 
@@ -148,6 +222,8 @@ class UpdateStore {
       this.setState({
         currentVersion: ver,
         releaseInfo: info,
+        selectedVersion: info?.latest_version || '',
+        loadingNotesVersion: null,
         isLoading: false,
       });
       window.dispatchEvent(new CustomEvent('wincmp_has_update', { detail: !!info?.has_update }));

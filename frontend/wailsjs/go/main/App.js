@@ -70,6 +70,10 @@ export function GetPortOccupiedProcess(arg1) {
   return window['go']['main']['App']['GetPortOccupiedProcess'](arg1);
 }
 
+export function GetReleaseNotesByTag(arg1) {
+  return window['go']['main']['App']['GetReleaseNotesByTag'](arg1);
+}
+
 export function GetScanResult() {
   return window['go']['main']['App']['GetScanResult']();
 }

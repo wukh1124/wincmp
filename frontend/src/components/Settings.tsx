@@ -145,8 +145,8 @@ export default function Settings() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* 標頭 */}
-      <div className="p-6 pb-4 flex justify-between items-center select-none shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
+      {/* 標頭：統一為無底線且與下方卡片間距 16px，對齊資料庫瀏覽分頁 */}
+      <div className="p-6 pb-4 flex justify-between items-center select-none shrink-0">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-bold tracking-tight" style={{ color: 'var(--fg)' }}>{t("系統設定")}</h1>
           <p className="text-xs" style={{ color: 'var(--muted)' }}>{t("配置開發路徑、資料庫參數以及 WinCMP 全域行為")}</p>
@@ -165,7 +165,7 @@ export default function Settings() {
       </div>
 
       {/* 滾動內容區域 */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      <div className="flex-1 overflow-y-auto px-6 pb-6 pt-0 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs" style={{ color: 'var(--fg-2)' }}>
           {/* 1. 基本路徑與行為 */}
           <div className="rounded-xl p-5 space-y-4" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>

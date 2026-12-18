@@ -291,3 +291,53 @@ func TestCheckNewVersionCacheAndCooldown(t *testing.T) {
 	}
 }
 
+func TestValidateReleaseTag(t *testing.T) {
+	cases := []struct {
+		tag       string
+		expectErr bool
+	}{
+		{"v2.1.14", false},
+		{"2.1.14", false},
+		{"v2.2.0-rc1", false},
+		{"../v2.1.14", true},
+		{"v2.1.14/../../etc/passwd", true},
+		{"v2.1.14?foo=bar", true},
+		{"", true},
+	}
+
+	for _, tc := range cases {
+		err := updater.ValidateReleaseTag(tc.tag)
+		if tc.expectErr && err == nil {
+			t.Errorf("預期非法標籤應報錯: %q", tc.tag)
+		}
+		if !tc.expectErr && err != nil {
+			t.Errorf("預期合法標籤不應報錯: %q, err=%v", tc.tag, err)
+		}
+	}
+}
+
+func TestFilterRecentStableReleases(t *testing.T) {
+	input := []updater.GitHubRelease{
+		{TagName: "v2.2.0-rc1", Prerelease: true},
+		{TagName: "v2.1.15-draft", Draft: true},
+		{TagName: "v2.1.14"},
+		{TagName: "v2.1.13"},
+		{TagName: "v2.1.12"},
+		{TagName: "v2.1.11"},
+		{TagName: "v2.1.10"},
+		{TagName: "v2.1.9"},
+	}
+
+	got := updater.FilterRecentStableReleases(input, 5)
+	if len(got) != 5 {
+		t.Fatalf("預期保留 5 筆正式版，實際得到 %d 筆", len(got))
+	}
+	want := []string{"v2.1.14", "v2.1.13", "v2.1.12", "v2.1.11", "v2.1.10"}
+	for i, w := range want {
+		if got[i].TagName != w {
+			t.Errorf("第 %d 筆版本不符：預期 %s，實際 %s", i, w, got[i].TagName)
+		}
+	}
+}
+
+

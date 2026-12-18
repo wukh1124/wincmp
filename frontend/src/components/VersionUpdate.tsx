@@ -26,10 +26,10 @@ function renderMarkdown(md: string): string {
     // 處理行內 code: `code`
     processed = processed.replace(/`([^`\n]+)`/g, '<code style="background:var(--surface);color:var(--status-warn);font-family:var(--font-mono)" class="px-1 py-0.5 rounded text-[11px]">$1</code>');
 
-    // 標題 1: # Header（首行去除上方留白以緊貼卡片內距）
+    // 標題 1: # Header（首行去除上方留白以緊貼卡片內距，不加底線避免與卡片標頭分隔線過近）
     if (/^#\s+(.+)$/.test(processed)) {
       const mt = idx === 0 ? '0' : '12px';
-      return processed.replace(/^#\s+(.+)$/, `<h1 style="color:var(--fg);border-bottom:1px solid var(--border-soft);padding-bottom:6px;margin-top:${mt};margin-bottom:8px" class="text-base font-bold">$1</h1>`);
+      return processed.replace(/^#\s+(.+)$/, `<h1 style="color:var(--fg);margin-top:${mt};margin-bottom:8px" class="text-base font-bold">$1</h1>`);
     }
     // 標題 2: ## Header
     if (/^##\s+(.+)$/.test(processed)) {
@@ -95,6 +95,8 @@ export default function VersionUpdate() {
   const {
     currentVersion,
     releaseInfo,
+    selectedVersion,
+    loadingNotesVersion,
     isLoading,
     isManualChecking,
     updateStatus,
@@ -107,36 +109,67 @@ export default function VersionUpdate() {
     ? compareVersions(currentVersion, releaseInfo.latest_version) > 0
     : false;
 
+  const recentReleases = releaseInfo?.recent_releases && releaseInfo.recent_releases.length > 0
+    ? releaseInfo.recent_releases
+    : releaseInfo
+      ? [{
+          version: releaseInfo.latest_version,
+          published_at: releaseInfo.published_at,
+          release_notes: releaseInfo.release_notes,
+          release_notes_zh: releaseInfo.release_notes_zh,
+          release_notes_en: releaseInfo.release_notes_en,
+          html_url: RELEASES_URL,
+        }]
+      : [];
+
+  const activeVersion = selectedVersion || releaseInfo?.latest_version || '';
+  const activeRelease = recentReleases.find((r) => r.version === activeVersion) || recentReleases[0] || null;
+  const isViewingLatest = !releaseInfo || !activeRelease || activeRelease.version === releaseInfo.latest_version;
+  const isLoadingSelectedNotes = !!activeRelease && loadingNotesVersion === activeRelease.version;
+
   // 取得對應語系的更新日誌內容
   const getNotesContent = () => {
-    if (!releaseInfo) return '';
+    if (!activeRelease) return '';
     const isZh = lang === 'zh-TW';
     const notes = isZh
-      ? (releaseInfo.release_notes_zh || releaseInfo.release_notes)
-      : (releaseInfo.release_notes_en || releaseInfo.release_notes);
+      ? (activeRelease.release_notes_zh || activeRelease.release_notes)
+      : (activeRelease.release_notes_en || activeRelease.release_notes);
     return renderMarkdown(notes);
   };
 
-  const publishedDate = releaseInfo ? formatLocalDate(releaseInfo.published_at) : '';
-  const releaseRepoUrl = RELEASES_URL;
+  const publishedDate = activeRelease ? formatLocalDate(activeRelease.published_at) : '';
+  const releaseRepoUrl = !isViewingLatest && activeRelease?.html_url ? activeRelease.html_url : RELEASES_URL;
 
   // 一句話版本摘要
   const summaryText = !releaseInfo
     ? ''
-    : releaseInfo.has_update
+    : !isViewingLatest && activeRelease
       ? (publishedDate
-          ? t("WinCMP %s 已發布（%s），目前版本為 %s。", releaseInfo.latest_version, publishedDate, currentVersion || '---')
-          : t("WinCMP %s 已發布，目前版本為 %s。", releaseInfo.latest_version, currentVersion || '---'))
-      : isDevHigher
-        ? t("目前版本為 %s（開發預覽），官方最新為 %s。", currentVersion || '---', releaseInfo.latest_version)
-        : (publishedDate
-            ? t("目前已是最新版本 %s（發布於 %s）。", releaseInfo.latest_version, publishedDate)
-            : t("目前已是最新版本 %s。", releaseInfo.latest_version));
+          ? t("歷史版本 %s（發布於 %s）。", activeRelease.version, publishedDate)
+          : t("歷史版本 %s。", activeRelease.version))
+      : releaseInfo.has_update
+        ? (publishedDate
+            ? t("WinCMP %s 已發布（%s），目前版本為 %s。", releaseInfo.latest_version, publishedDate, currentVersion || '---')
+            : t("WinCMP %s 已發布，目前版本為 %s。", releaseInfo.latest_version, currentVersion || '---'))
+        : isDevHigher
+          ? t("目前版本為 %s（開發預覽），官方最新為 %s。", currentVersion || '---', releaseInfo.latest_version)
+          : (publishedDate
+              ? t("目前已是最新版本 %s（發布於 %s）。", releaseInfo.latest_version, publishedDate)
+              : t("目前已是最新版本 %s。", releaseInfo.latest_version));
+
+  const formatVersionOptionLabel = (ver: string, idx: number) => {
+    const tags: string[] = [];
+    if (idx === 0) tags.push(t("最新版"));
+    if (currentVersion && compareVersions(ver, currentVersion) === 0) {
+      tags.push(t("目前版本"));
+    }
+    return tags.length > 0 ? `${ver} (${tags.join(' / ')})` : ver;
+  };
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* 標頭：與系統設定頁保持完全一致的標題、副標與按鈕高度 */}
-      <div className="p-6 pb-4 flex justify-between items-center select-none shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
+      {/* 標頭：統一為無底線且與下方卡片間距 16px，對齊資料庫瀏覽分頁 */}
+      <div className="p-6 pb-4 flex justify-between items-center select-none shrink-0">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-bold tracking-tight" style={{ color: 'var(--fg)' }}>{t("版本更新")}</h1>
           <p className="text-xs" style={{ color: 'var(--muted)' }}>{t("檢查 WinCMP 最新發布版本，並進行一鍵自動替換升級")}</p>
@@ -172,7 +205,7 @@ export default function VersionUpdate() {
       </div>
 
       {/* 內容區：單一延伸到底的更新說明卡片 */}
-      <div className="flex-1 min-h-0 flex flex-col p-6 gap-4 overflow-hidden text-xs">
+      <div className="flex-1 min-h-0 flex flex-col px-6 pb-6 pt-0 gap-4 overflow-hidden text-xs">
         {isLoading && !releaseInfo ? (
           // 輕量骨架屏：對齊正式版單一滿版卡片
           <div className="flex-1 min-h-0 rounded-xl p-5 flex flex-col animate-pulse select-none" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
@@ -253,11 +286,30 @@ export default function VersionUpdate() {
             {/* 更新說明卡片：對齊系統設定卡片風格（p-5、標題圖示與底線），一路延伸至底部 */}
             <div className="rounded-xl p-5 flex-1 min-h-0 flex flex-col" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
               <div className="flex items-center justify-between gap-4 pb-3 select-none shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
-                <div className="flex items-baseline gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <h3 className="font-bold text-sm flex items-center gap-2 shrink-0" style={{ color: 'var(--fg)' }}>
                     <FileText size={14} style={{ color: 'var(--accent)' }} />
-                    <span>{releaseInfo.has_update ? t("新版本更新說明") : t("版本更新說明")}</span>
+                    <span>{releaseInfo.has_update && isViewingLatest ? t("新版本更新說明") : t("版本更新說明")}</span>
                   </h3>
+                  {recentReleases.length > 1 && (
+                    <select
+                      aria-label={t("選擇版本")}
+                      value={activeVersion}
+                      onChange={(e) => updateStore.selectVersion(e.target.value)}
+                      className="rounded-md px-2 py-1 text-[11px] font-semibold outline-none cursor-pointer shrink-0 transition"
+                      style={{
+                        backgroundColor: 'var(--input-bg)',
+                        border: '1px solid var(--input-border)',
+                        color: 'var(--fg)',
+                      }}
+                    >
+                      {recentReleases.map((item, idx) => (
+                        <option key={item.version} value={item.version}>
+                          {formatVersionOptionLabel(item.version, idx)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <span className="text-xs truncate" style={{ color: 'var(--muted)' }}>
                     {summaryText}
                   </span>
@@ -273,10 +325,19 @@ export default function VersionUpdate() {
                 </button>
               </div>
 
-              <div
-                className="flex-1 min-h-0 overflow-y-auto pt-4 pr-1 leading-normal text-xs select-text"
-                dangerouslySetInnerHTML={{ __html: getNotesContent() || `<span style="color:var(--muted)">${t("無詳細更新說明")}</span>` }}
-              />
+              {isLoadingSelectedNotes ? (
+                <div className="flex-1 min-h-0 pt-4 space-y-3 animate-pulse select-none">
+                  <div className="h-4 w-40 rounded" style={{ background: 'var(--bg-deep)' }} />
+                  <div className="h-3 w-full rounded" style={{ background: 'var(--bg-deep)' }} />
+                  <div className="h-3 w-5/6 rounded" style={{ background: 'var(--bg-deep)' }} />
+                  <div className="h-3 w-4/6 rounded" style={{ background: 'var(--bg-deep)' }} />
+                </div>
+              ) : (
+                <div
+                  className="flex-1 min-h-0 overflow-y-auto pt-4 pr-1 leading-normal text-xs select-text"
+                  dangerouslySetInnerHTML={{ __html: getNotesContent() || `<span style="color:var(--muted)">${t("無詳細更新說明")}</span>` }}
+                />
+              )}
             </div>
           </>
         )}

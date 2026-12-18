@@ -27,9 +27,9 @@ export default function ResourceMonitor() {
 
   if (loading && !data) {
     return (
-      <div className="p-6 overflow-y-auto h-full space-y-6 select-none animate-pulse">
+      <div className="p-6 overflow-y-auto h-full select-none animate-pulse">
         {/* 標頭骨架 */}
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-center mb-4">
           <div className="flex items-baseline gap-3">
             <h1 className="text-xl font-bold tracking-tight" style={{ color: 'var(--fg)' }}>{t("資源監控")}</h1>
             <p className="text-xs" style={{ color: 'var(--muted)' }}>
@@ -39,6 +39,7 @@ export default function ResourceMonitor() {
           <div className="h-9 w-24 rounded-lg" style={{ background: 'var(--card)', border: '1px solid var(--border)' }} />
         </div>
 
+        <div className="space-y-6">
         {/* 總覽卡骨架 */}
         <div className="rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
           <div className="space-y-2.5">
@@ -69,6 +70,7 @@ export default function ResourceMonitor() {
               <div className="h-1.5 w-full rounded-full" style={{ background: 'var(--bg-deep)' }} />
             </div>
           ))}
+        </div>
         </div>
       </div>
     );
@@ -115,10 +117,10 @@ export default function ResourceMonitor() {
   });
 
   return (
-    <div className="p-6 overflow-y-auto h-full space-y-6 select-none">
+    <div className="p-6 overflow-y-auto h-full select-none">
 
-      {/* 標頭 */}
-      <div className="flex justify-between items-center">
+      {/* 標頭：與下方卡片間距統一為 16px，對齊資料庫瀏覽分頁 */}
+      <div className="flex justify-between items-center mb-4">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-bold tracking-tight flex items-center gap-2" style={{ color: 'var(--fg)' }}>
             {t("資源監控")}
@@ -142,6 +144,7 @@ export default function ResourceMonitor() {
         </button>
       </div>
 
+      <div className="space-y-6">
       {/* 1. WinCMP 環境總體佔用 */}
       <div
         className="rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6 items-center"
@@ -362,6 +365,7 @@ export default function ResourceMonitor() {
             {t("目前沒有啟動中的子服務。請前往「儀表板」啟動 Caddy、PHP 或 MariaDB 服務。")}
           </div>
         )}
+      </div>
       </div>
 
     </div>

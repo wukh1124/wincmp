@@ -73,10 +73,11 @@ jobs:
           }
           echo "VERSION=$version" >> $env:GITHUB_OUTPUT
           
-          # 讀取由 release.ps1 產生的英文 Release Note 作為 Release 內文描述
+          # 讀取英文 Release Note 作為 GitHub Release 內文描述，並剝離首行重複的 "# WinCMP v..." 標題與空行
           $notesFile = "release_note/v$version/release_notes.md"
           if (Test-Path $notesFile) {
               $content = Get-Content $notesFile -Raw
+              $content = $content -replace '\A\s*#\s+WinCMP\s+v[^\r\n]*(\r?\n)+', ''
               $content | Out-File -FilePath release_notes_temp.txt -Encoding utf8
               echo "HAS_NOTES=true" >> $env:GITHUB_OUTPUT
           } else {

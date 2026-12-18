@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,9 @@ type GitHubRelease struct {
 	TagName     string `json:"tag_name"`
 	Body        string `json:"body"`
 	PublishedAt string `json:"published_at"`
+	HTMLURL     string `json:"html_url"`
+	Draft       bool   `json:"draft"`
+	Prerelease  bool   `json:"prerelease"`
 	Assets      []struct {
 		Name               string `json:"name"`
 		BrowserDownloadURL string `json:"browser_download_url"`
@@ -28,17 +32,28 @@ type GitHubRelease struct {
 	} `json:"assets"`
 }
 
-// ReleaseInfo 提供給前端的版本資訊
-type ReleaseInfo struct {
-	HasUpdate      bool   `json:"has_update"`
-	LatestVersion  string `json:"latest_version"`
+// ReleaseHistoryItem 代表最近發行的單一版本摘要，供前端版本下拉切換瀏覽
+type ReleaseHistoryItem struct {
+	Version        string `json:"version"`
+	PublishedAt    string `json:"published_at"`
 	ReleaseNotes   string `json:"release_notes"`
 	ReleaseNotesZh string `json:"release_notes_zh"`
 	ReleaseNotesEn string `json:"release_notes_en"`
-	PublishedAt    string `json:"published_at"`
-	DownloadURL    string `json:"download_url"`
-	AssetType      string `json:"asset_type"` // "exe" 或 "zip"
-	ExpectedSHA256 string `json:"expected_sha256"`
+	HTMLURL        string `json:"html_url"`
+}
+
+// ReleaseInfo 提供給前端的版本資訊
+type ReleaseInfo struct {
+	HasUpdate      bool                 `json:"has_update"`
+	LatestVersion  string               `json:"latest_version"`
+	ReleaseNotes   string               `json:"release_notes"`
+	ReleaseNotesZh string               `json:"release_notes_zh"`
+	ReleaseNotesEn string               `json:"release_notes_en"`
+	PublishedAt    string               `json:"published_at"`
+	DownloadURL    string               `json:"download_url"`
+	AssetType      string               `json:"asset_type"` // "exe" 或 "zip"
+	ExpectedSHA256 string               `json:"expected_sha256"`
+	RecentReleases []ReleaseHistoryItem `json:"recent_releases"`
 }
 
 // OfficialReleaseURLPrefix 定義官方 GitHub Release 下載網址前綴
@@ -123,13 +138,44 @@ const (
 	cacheTTL = 10 * time.Minute
 	// forceCheckCooldown 手動強制檢查的最小冷卻時間，防止連點觸發 GitHub API 速率限制
 	forceCheckCooldown = 3 * time.Second
+	// maxRecentReleases 最多保留供使用者瀏覽的近期正式版本數量
+	maxRecentReleases = 5
 )
 
 var (
 	cacheMu       sync.Mutex
 	cachedRelease *ReleaseInfo
 	lastCheckTime time.Time
+	notesCache    = make(map[string]*ReleaseHistoryItem)
+	validTagRegex = regexp.MustCompile(`^v?\d+\.\d+\.\d+([.-][0-9A-Za-z]+)*$`)
 )
+
+// ValidateReleaseTag 檢查版本標籤格式是否合法，防止路徑穿越或非法字元注入 URL
+func ValidateReleaseTag(tag string) error {
+	trimmed := strings.TrimSpace(tag)
+	if !validTagRegex.MatchString(trimmed) {
+		return fmt.Errorf("無效的版本標籤格式: %s", tag)
+	}
+	return nil
+}
+
+// FilterRecentStableReleases 過濾草稿與預覽版，保留最多 limit 筆正式版本
+func FilterRecentStableReleases(releases []GitHubRelease, limit int) []GitHubRelease {
+	if limit <= 0 {
+		return nil
+	}
+	res := make([]GitHubRelease, 0, limit)
+	for _, r := range releases {
+		if r.Draft || r.Prerelease || strings.TrimSpace(r.TagName) == "" {
+			continue
+		}
+		res = append(res, r)
+		if len(res) >= limit {
+			break
+		}
+	}
+	return res
+}
 
 // SetCachedReleaseForTest 僅供測試注入快取狀態與檢查時間
 func SetCachedReleaseForTest(info *ReleaseInfo, checkedAt time.Time) {
@@ -162,7 +208,8 @@ func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error)
 	}
 	cacheMu.Unlock()
 
-	url := "https://api.github.com/repos/wukh1124/wincmp/releases/latest"
+	// 單次請求取得近期發行列表（不增加 GitHub API 匿名請求配額消耗）
+	url := "https://api.github.com/repos/wukh1124/wincmp/releases?per_page=10"
 	client := &http.Client{Timeout: 10 * time.Second}
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -183,10 +230,16 @@ func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error)
 		return nil, fmt.Errorf("GitHub API 回應狀態碼異常: %d（目標位址: %s）", resp.StatusCode, url)
 	}
 
-	var release GitHubRelease
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
+	var allReleases []GitHubRelease
+	if err := json.NewDecoder(resp.Body).Decode(&allReleases); err != nil {
 		return nil, fmt.Errorf("解析 GitHub Release 失敗: %w", err)
 	}
+
+	stableReleases := FilterRecentStableReleases(allReleases, maxRecentReleases)
+	if len(stableReleases) == 0 {
+		return nil, fmt.Errorf("GitHub 倉庫尚無可用的正式發行版本")
+	}
+	release := stableReleases[0]
 
 	hasUpdate := CompareVersions(release.TagName, currentVersion) > 0
 
@@ -281,6 +334,26 @@ func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error)
 		enNotes = release.Body
 	}
 
+	// 整理最近 5 個正式版清單（最新版直接附帶雙語說明，其餘版本按需載入）
+	recentReleases := make([]ReleaseHistoryItem, 0, len(stableReleases))
+	for i, r := range stableReleases {
+		htmlURL := r.HTMLURL
+		if htmlURL == "" {
+			htmlURL = fmt.Sprintf("https://github.com/wukh1124/wincmp/releases/tag/%s", r.TagName)
+		}
+		item := ReleaseHistoryItem{
+			Version:      r.TagName,
+			PublishedAt:  r.PublishedAt,
+			ReleaseNotes: r.Body,
+			HTMLURL:      htmlURL,
+		}
+		if i == 0 {
+			item.ReleaseNotesZh = zhNotes
+			item.ReleaseNotesEn = enNotes
+		}
+		recentReleases = append(recentReleases, item)
+	}
+
 	info := &ReleaseInfo{
 		HasUpdate:      hasUpdate,
 		LatestVersion:  release.TagName,
@@ -291,14 +364,102 @@ func CheckNewVersionOpt(currentVersion string, force bool) (*ReleaseInfo, error)
 		DownloadURL:    downloadURL,
 		AssetType:      assetType,
 		ExpectedSHA256: expectedSHA,
+		RecentReleases: recentReleases,
 	}
 
 	cacheMu.Lock()
 	cachedRelease = info
 	lastCheckTime = time.Now()
+	if force {
+		notesCache = make(map[string]*ReleaseHistoryItem)
+	}
+	if len(recentReleases) > 0 {
+		copied := recentReleases[0]
+		notesCache[copied.Version] = &copied
+	}
 	cacheMu.Unlock()
 
 	return info, nil
+}
+
+// FetchReleaseNotesByTag 按需抓取指定版本標籤的中英文更新說明並快取
+func FetchReleaseNotesByTag(tag string) (*ReleaseHistoryItem, error) {
+	cleanTag := strings.TrimSpace(tag)
+	if err := ValidateReleaseTag(cleanTag); err != nil {
+		return nil, err
+	}
+
+	var fallback ReleaseHistoryItem
+	cacheMu.Lock()
+	if cached, ok := notesCache[cleanTag]; ok {
+		copied := *cached
+		cacheMu.Unlock()
+		return &copied, nil
+	}
+	if cachedRelease != nil {
+		for _, item := range cachedRelease.RecentReleases {
+			if item.Version == cleanTag {
+				fallback = item
+				break
+			}
+		}
+	}
+	cacheMu.Unlock()
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	zhNotesURL := fmt.Sprintf("https://raw.githubusercontent.com/wukh1124/wincmp/main/release_note/%s/release_notes_zh.md", cleanTag)
+	enNotesURL := fmt.Sprintf("https://raw.githubusercontent.com/wukh1124/wincmp/main/release_note/%s/release_notes.md", cleanTag)
+
+	var zhNotes, enNotes string
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		zhNotes = fetchRawContent(client, zhNotesURL)
+	}()
+	go func() {
+		defer wg.Done()
+		enNotes = fetchRawContent(client, enNotesURL)
+	}()
+	wg.Wait()
+
+	if zhNotes == "" {
+		zhNotes = fallback.ReleaseNotes
+	}
+	if enNotes == "" {
+		enNotes = fallback.ReleaseNotes
+	}
+
+	htmlURL := fallback.HTMLURL
+	if htmlURL == "" {
+		htmlURL = fmt.Sprintf("https://github.com/wukh1124/wincmp/releases/tag/%s", cleanTag)
+	}
+
+	item := &ReleaseHistoryItem{
+		Version:        cleanTag,
+		PublishedAt:    fallback.PublishedAt,
+		ReleaseNotes:   fallback.ReleaseNotes,
+		ReleaseNotesZh: zhNotes,
+		ReleaseNotesEn: enNotes,
+		HTMLURL:        htmlURL,
+	}
+
+	cacheMu.Lock()
+	notesCache[cleanTag] = item
+	// 同步回寫至 cachedRelease.RecentReleases，確保切換頁面後無需重複載入
+	if cachedRelease != nil {
+		for i := range cachedRelease.RecentReleases {
+			if cachedRelease.RecentReleases[i].Version == cleanTag {
+				cachedRelease.RecentReleases[i].ReleaseNotesZh = zhNotes
+				cachedRelease.RecentReleases[i].ReleaseNotesEn = enNotes
+				break
+			}
+		}
+	}
+	copied := *item
+	cacheMu.Unlock()
+
+	return &copied, nil
 }
 
 // extractSHAFromReleaseBody 從 Release Body 中嘗試找出指定資產檔名對應的 SHA-256

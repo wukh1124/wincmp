@@ -43,6 +43,8 @@ export function GetDetailedResources():Promise<resource.DetailedResources>;
 
 export function GetPortOccupiedProcess(arg1:number):Promise<process.OccupiedProcessInfo>;
 
+export function GetReleaseNotesByTag(arg1:string):Promise<updater.ReleaseHistoryItem>;
+
 export function GetScanResult():Promise<scanner.ScanResult>;
 
 export function GetServicesStateSnapshot():Promise<main.ServicesStateSnapshot>;
