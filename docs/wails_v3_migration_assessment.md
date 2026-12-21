@@ -58,7 +58,7 @@
 | **前端 React / Store** | `frontend/src/` 下 14 支 `.ts/.tsx` 檔 | 12 種事件監聽、6 處 `BrowserOpenURL`、1 處 `ClipboardSetText`、**5 支檔含隱性 `window.go` / `window.runtime` 存取** | 中高（隱性存取與 `event.data` 容易漏改） |
 | **前端工具鏈** | `frontend/package.json`, `vite.config.ts`, `tsconfig.json` | 現行 Vite `3.0.7`、TS `4.6.4`、無 `@wailsio/runtime` | 中高（需先升前端建置鏈） |
 | **自動化截圖** | `scripts/capture.js`, `frontend/scripts/capture.cjs` | 硬編碼 `localhost:34115` 與 `window.go.main.App` 代理攔截 | 高（需重設計執行機制） |
-| **建置、CI 與打包** | `wails.json`, `Taskfile.yml`, `build/windows/*`, `bat/release.ps1`, `.github/workflows/release.yml` | 5 類建置設定與腳本 | 中等 |
+| **建置、CI 與打包** | `wails.json`, `Taskfile.yml`, `build/windows/*`, `scripts/release.js`, `.github/workflows/release.yml` | 5 類建置設定與腳本 | 中等 |
 | **文件與規範** | `AGENTS.md`, `readme.md`, `docs/How to release new version.md`, `.agents/skills/wincmp-release/SKILL.md` | 4 處開發與發布指引 | 低 |
 
 ### 3.2 Go 端 Wails Runtime API 使用清單
@@ -220,9 +220,9 @@ if strings.EqualFold(binDirName, "bin") && strings.EqualFold(buildDirName, "buil
      - 動態讀取 `VERSION` 並透過 `-ldflags "-s -w -X main.AppVersion=v..."` 注入版號（同時可補上 `-trimpath` 防止洩漏本機路徑）。
 2. **Windows 資源檔遷移**：
    - `build/windows/wails.exe.manifest`（含 `permonitorv2` DPI 設定）、`build/windows/info.json` 與 `build/windows/icon.ico` 需依 Wails v3 `build/config.yml` 與 `wails3 generate syso` 規格對齊，確認最終 `.exe` 的圖示、高 DPI 縮放與檔案屬性版本號皆無退化。
-3. **CI（`.github/workflows/release.yml`）與 `bat/release.ps1`**：
+3. **CI（`.github/workflows/release.yml`）與 `scripts/release.js`**：
    - `.github/workflows/release.yml` 第 45 行需將 `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0` 替換為**鎖定精確穩定版號**的 `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.x.y`（遵循零信任供應鏈原則，不寫 `@latest`）。
-   - `bat/release.ps1` 第 38 行仍硬寫 `wails build -clean -ldflags ... -o wincmp.exe`。建議趁本次前置準備，依 `AGENTS.md` §1 腳本技術棧規範（檔案型腳本統一 Node.js，不擴充 `bat/**`），將發布打包腳本改寫為 `scripts/release.js` 再對接 `wails3`。
+   - `scripts/release.js`（已由舊版 `bat/release.ps1` 遷移為純 Node.js 腳本）內建 `wails build -clean -ldflags ... -o wincmp.exe`，待 Phase 2 切換時集中調整 `buildWailsRelease()` 對接 `wails3` 即可，無需維護雙套腳本。
 
 ### 4.8 內建能力取捨：哪些該換、哪些「絕對不要換」
 
@@ -263,8 +263,8 @@ Wails v3 內建了 `SingleInstance`、`SystemTray`、`Updater`，但對照 WinCM
    - 將 `frontend/package.json` 的 `typescript` 升至 `5.x`、`vite` 升至 `5.x`/`6.x`、`@vitejs/plugin-react` 升至 `4.x`，修復可能的型別嚴格度差異，並驗證 `task build` 與 `node scripts/capture.js` 全數通過。
 3. **解耦 `app.go` 開發期隔離判定**（預估 0.25 天）：
    - 讓 `app.go` 支援以環境變數（如 `WINCMP_DEV_DIR`）或 `go.mod` 判定 `build/dev`，不再單一依賴 `wails.json` 是否存在。
-4. **（可選）先將 `bat/release.ps1` 遷移至 `scripts/release.js`**（預估 0.5 天）：
-   - 對齊 `AGENTS.md` §1 規範，讓後續切換 `wails3` 編譯指令時不再維護雙套腳本。
+4. **（可選，已完成）先將 `bat/release.ps1` 遷移至 `scripts/release.js`**（預估 0.5 天）：
+   - 已對齊 `AGENTS.md` §1 規範完成遷移並移除 `bat/release.ps1` 與 `release.bat`，統一由 `task release` / `node scripts/release.js` 執行，後續切換 `wails3` 編譯指令時不再維護雙套腳本。
 
 ### Phase 1：Wails v3 技術探勘 Spike（建議 2027-01 ~ 2027-02，1–2 天）
 

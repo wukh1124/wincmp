@@ -168,6 +168,6 @@ if (hasError) {
   console.error('\n[失敗] 發行前驗證未通過，請修正上述錯誤項目後再行發布！');
   process.exit(1);
 } else {
-  console.log('\n[成功] 發行規範驗證完全通過！可繼續執行編譯打包或 release.bat。');
+  console.log('\n[成功] 發行規範驗證完全通過！可繼續執行編譯打包（task release / node scripts/release.js）。');
   process.exit(0);
 }

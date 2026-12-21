@@ -61,7 +61,7 @@ jobs:
       - name: Run Release Script
         shell: pwsh
         run: |
-          ./bat/release.ps1
+          node scripts/release.js
 
       - name: Read Release Notes and Version
         shell: pwsh
@@ -84,16 +84,13 @@ jobs:
               echo "HAS_NOTES=false" >> $env:GITHUB_OUTPUT
           }
 
-      - name: Generate Checksums
+      - name: Verify Checksums
         shell: pwsh
         run: |
           $releaseDir = Resolve-Path "../wincmp-release-only"
           $checksumsFile = Join-Path $releaseDir "checksums.txt"
-          Remove-Item -Path $checksumsFile -ErrorAction SilentlyContinue
-          
-          Get-ChildItem -Path $releaseDir -File | Where-Object { $_.Name -ne "checksums.txt" } | ForEach-Object {
-              $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
-              "$hash  $($_.Name)" | Out-File -FilePath $checksumsFile -Encoding utf8 -Append
+          if (-not (Test-Path $checksumsFile) -or (Get-Item $checksumsFile).Length -eq 0) {
+              Write-Error "checksums.txt missing or empty at $checksumsFile"
           }
           Write-Host "Generated checksums.txt:"
           Get-Content $checksumsFile

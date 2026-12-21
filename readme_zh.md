@@ -103,6 +103,7 @@ task check       # 前端型別 + Go 檢查與測試
 task test        # 只跑 Go 單元測試（go test ./...）
 task clean       # 清理產物
 task run-zip     # 打包純源碼 7z
+task release     # 自動化發行打包（編譯並產出 zip、獨立 exe 與 checksums）
 ```
 
 #### 1. 建置與執行
@@ -120,8 +121,10 @@ wails build -clean -ldflags "-s -w"
 # PowerShell:
 $ver = (Get-Content VERSION).Trim(); wails build -clean -ldflags "-s -w -X main.AppVersion=v$ver"
 
-# 自動化發布打包（legacy：bat/release.ps1；於 ../wincmp-release-only/ 產生 zip 與 exe 乾淨發行包）
-.\release.bat
+# 自動化發布打包（於 ../wincmp-release-only/ 產生 zip、獨立 exe 與 checksums.txt）
+task release
+# 或直接以 Node.js 執行：
+node scripts/release.js
 ```
 
 #### 2. 自動化截圖 (Playwright)

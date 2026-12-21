@@ -73,6 +73,12 @@ tasks:
     cmds:
       - node scripts/package-source.js
 
+  run-release:
+    aliases: [release]
+    desc: 自動化發行打包（Wails 編譯 + 組裝 zip/exe/checksums 至 ../wincmp-release-only）
+    cmds:
+      - node scripts/release.js
+
   build-frontend:
     desc: 前端型別檢查與打包（npm run build = tsc + vite build，產出 frontend/dist）
     dir: frontend

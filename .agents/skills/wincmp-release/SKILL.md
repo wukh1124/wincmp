@@ -22,7 +22,7 @@ description: Release management, release_note validation, and release workflow a
 - **App 更新檢查**：`internal/updater` 直接打 GitHub `releases/latest`
 - **官網 release.json**：`scripts/generate-release-json.js` 讀 **VERSION** + `release_note/vX.Y.Z/release_notes*.md`（日期自 notes 擷取；fallback git tag）
 - **發布日期**：寫在雙語 notes 內固定日期行（見 §2.1），**不再使用** `release_info.json`
-- **打包發行**：`release.bat` / CI `release.ps1` 讀取 `VERSION` 產出 Zip / Exe
+- **打包發行**：`scripts/release.js`（或 `task release`）讀取 `VERSION` 產出 Zip / Exe / `checksums.txt`
 - **對外說明**：`release_note/vX.Y.Z/release_notes*.md`（人工/skill 撰寫）
 
 ### 0.2 標準 Release 流程（新）
@@ -36,7 +36,7 @@ description: Release management, release_note validation, and release workflow a
 4. 執行 node scripts/capture.js
    - 以 git tag「發布前舊版」自動備份 screenshot/{dark,sketch} → screenshot/backup/v{prev}/
    - 重新擷取 16 張官網截圖（可選附加 `--sync-website` 直接同步至 website/）
-5. 執行 ./bat/release.ps1（或 .\release.bat 建置；校驗 notes 已存在與日期行）
+5. 執行 `node scripts/release.js`（或 `task release` 建置；校驗 notes 已存在與日期行並產生 `checksums.txt`）
 6. Git 發行（由開發者審核執行，見 §7）：
    - 在發行分支 commit（VERSION + release_note 等）
    - **線性進入 main**（rebase 後 fast-forward；禁止 merge commit）
@@ -165,7 +165,7 @@ wincmp/
 - [ ] 3. `cd frontend && npm run build` 通過
 - [ ] 4. `go test ./...` 通過
 - [ ] 5. `wails dev` 已啟動且 `scripts/capture_release_screenshots.ps1` 完成
-- [ ] 6. `.\release.bat` 成功生成 Release 壓縮包
+- [ ] 6. `task release`（或 `node scripts/release.js`）成功生成 Release 壓縮包
 ```
 
 ---
@@ -231,7 +231,9 @@ node scripts/sync-website.js
 ## 6. 執行自動化發行打包
 
 ```powershell
-.\release.bat
+task release
+# 或直接執行
+node scripts/release.js
 ```
 
 此腳本將自動完成：
@@ -262,7 +264,7 @@ git add screenshot/
 git commit -m "docs(screenshot): update app screenshots for vX.Y.Z"
 
 # 2) 在發行分支提交版本發布內容（版本號、說明與發布工具）
-git add VERSION release_note/vX.Y.Z/ bat/release.ps1 scripts/ .agents/ readme.md
+git add VERSION release_note/vX.Y.Z/ scripts/ .agents/ readme.md
 git commit -m "chore(release): bump version to vX.Y.Z"
 
 # 2) 更新 main

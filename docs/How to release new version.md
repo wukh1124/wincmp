@@ -59,7 +59,9 @@ Agent 會做：對照上一 tag 寫 release notes / audit、更新 `VERSION`、�
 
 7. **打包**（本地驗證產物；正式 build 以 CI 為準）
    ```powershell
-   .\release.bat
+   task release
+   # 或直接執行
+   node scripts/release.js
    ```
    確認 notes **不是** stub，且含發布日期行。
 
@@ -151,7 +153,7 @@ Checkout
 → setup Go / Node / Wails
 → npm ci (frontend)
 → go run scripts/check_deps.go --check   # 依賴 URL + SHA256
-→ ./bat/release.ps1                      # build + 組裝 + 檢查 notes 日期行
+→ node scripts/release.js                # build + 組裝 + 檢查 notes 日期行 + checksums
 → 讀取 release_note/vX.Y.Z/release_notes.md 當 Release body
 → softprops/action-gh-release
    上傳 ../wincmp-release-only/wincmp-vX.Y.Z-win-x64.zip
@@ -229,7 +231,7 @@ git push origin main
 ### 7.2 Release 建立了但 assets 缺 zip/exe
 
 - 看 job log：`Run Release Script` / `Create GitHub Release`
-- 常見：`release.ps1` 找不到 wails、7-Zip、`build/bin/wincmp.exe`
+- 常見：`scripts/release.js` 找不到 wails、7-Zip、`build/bin/wincmp.exe`
 - 修好後 re-run workflow，讓 action 重新上傳 assets
 
 ### 7.3 官網版本號 / changelog 沒更新
@@ -303,7 +305,7 @@ GitHub 上若已建立錯誤 Release，到 Releases 頁刪除該 Release 再重�
 → 通知 Agent 走 wincmp-release skill
 → 審核 release notes + git diff
 → wails dev + 截圖腳本
-→ release.bat / validator
+→ task release (scripts/release.js) / validator
 → 人工 git commit（發行分支）
 → rebase feature 到 main + ff-only（禁止 merge commit）
 → 在 main 打 tag vX.Y.Z

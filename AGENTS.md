@@ -13,7 +13,7 @@
 * **腳本技術棧規範**：
   * **檔案型腳本一律 Node.js**（置於 `scripts/*.js`），**嚴禁新增 `.ps1` / `.bat` 檔案**。
   * `Taskfile.yml` 是本機統一入口，允許內嵌 `powershell -NoProfile -Command`：指令不落地成檔案，不受 ExecutionPolicy 限制；但**不得在 Taskfile 內呼叫 `.ps1` / `.bat`**。
-  * `bat/**` 屬既有 legacy 資產（`release.ps1`、`start-*.bat` 等），**只維護不擴充**；新功能、CI 與發布流程不得新增依賴，遷移完成後刪除。
+  * `bat/**` 屬既有 legacy 資產（`start-*.bat`、`zip-wincmp.bat` 等），**只維護不擴充**；新功能、CI 與發布流程不得新增依賴，遷移完成後刪除。
 
 ---
 
@@ -24,7 +24,7 @@ wincmp/
 ├── main.go, app.go, bridge.go   # Wails 生命週期、事件推送與 Go-TS 核心 RPC 綁定
 ├── conf/                        # 預設設定檔 (wincmp.json, Caddyfile, my.ini 等)
 ├── bin/                         # 服務與相依二進位套件目錄 (隔離環境)
-├── scripts/                     # 維護與自動化工具 (統一 Node.js，如 capture.js, sync-website.js)
+├── scripts/                     # 維護與自動化工具 (統一 Node.js，如 release.js, capture.js, sync-website.js)
 ├── internal/                    # Go 後端核心邏輯 (純業務與系統底層，不含 GUI)
 │   ├── config/                  # 設定檔讀寫 (conf/wincmp.json)
 │   ├── detect/                  # 輔助偵測 (僅限 Laravel 信心分數與版本評估)

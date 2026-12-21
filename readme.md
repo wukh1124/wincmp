@@ -103,6 +103,7 @@ task check       # frontend type check + Go vet and tests
 task test        # Go unit tests only (go test ./...)
 task clean       # remove build artifacts
 task run-zip     # package source-only 7z archive
+task release     # automated release build & packaging (zip, exe, checksums)
 ```
 
 #### 1. Build & Run
@@ -120,8 +121,10 @@ wails build -clean -ldflags "-s -w"
 # PowerShell:
 $ver = (Get-Content VERSION).Trim(); wails build -clean -ldflags "-s -w -X main.AppVersion=v$ver"
 
-# Automated release packaging (legacy: bat/release.ps1; creates zip & exe with checksums in ../wincmp-release-only/)
-.\release.bat
+# Automated release packaging (creates zip, standalone exe & checksums.txt in ../wincmp-release-only/)
+task release
+# Or run directly with Node.js:
+node scripts/release.js
 ```
 
 #### 2. Screenshots (Headless Playwright)
