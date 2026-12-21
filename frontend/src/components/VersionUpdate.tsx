@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Info, Check, RefreshCw, ExternalLink, FileText, CloudDownload } from 'lucide-react';
-import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
+import { Browser } from '@wailsio/runtime';
 import { t, useLanguage } from '../i18n';
 import { updateStore, UpdateState } from './updateStore';
 import { RELEASES_URL } from '../links';
@@ -316,7 +316,7 @@ export default function VersionUpdate() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => BrowserOpenURL(releaseRepoUrl)}
+                  onClick={() => Browser.OpenURL(releaseRepoUrl)}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold leading-none rounded-sm outline-none transition-opacity hover:opacity-70 focus-visible:ring-1 focus-visible:ring-[var(--status-info)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] shrink-0"
                   style={{ color: 'var(--status-info)' }}
                 >

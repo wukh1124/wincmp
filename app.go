@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"gopkg.in/natefinch/lumberjack.v2"
 
 	"fyne.io/systray"
@@ -28,8 +28,11 @@ import (
 
 // App struct
 type App struct {
-	ctx        context.Context
-	baseDir    string
+	ctx             context.Context
+	wailsApp        *application.App
+	mainWin         *application.WebviewWindow
+	captureReadOnly bool
+	baseDir         string
 	procMgr    *process.Manager
 	resMonitor *resource.Monitor
 	appCfg      *config.WincmpConfig
@@ -130,9 +133,49 @@ func hasWinCMPProjectMarker(projectRoot string) bool {
 }
 
 
-// startup 在應用程式啟動時由 Wails 自動呼叫，保存 context 並初始化後端模組
-func (a *App) startup(ctx context.Context) {
+// emitEvent 透過 Wails v3 EventManager 向前端推播事件
+func (a *App) emitEvent(name string, data ...any) {
+	if a.wailsApp != nil {
+		a.wailsApp.Event.Emit(name, data...)
+	}
+}
+
+// showMainWindow 顯示主視窗
+func (a *App) showMainWindow() {
+	if a.mainWin != nil {
+		a.mainWin.Show()
+	}
+}
+
+// unminimiseMainWindow 還原最小化的主視窗
+func (a *App) unminimiseMainWindow() {
+	if a.mainWin != nil {
+		a.mainWin.UnMinimise()
+	}
+}
+
+// hideMainWindow 隱藏主視窗
+func (a *App) hideMainWindow() {
+	if a.mainWin != nil {
+		a.mainWin.Hide()
+	}
+}
+
+// quitApplication 觸發 Wails v3 應用程式正常退出流程
+func (a *App) quitApplication() {
+	if a.wailsApp != nil {
+		a.wailsApp.Quit()
+	}
+}
+
+// ServiceStartup 在應用程式啟動時由 Wails v3 自動呼叫，保存 context 並初始化後端模組
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
+	if isServerMode {
+		a.windowHiddenMu.Lock()
+		a.windowHidden = false
+		a.windowHiddenMu.Unlock()
+	}
 
 	// 1. 取得執行檔所在目錄作為基準路徑
 	execPath, err := os.Executable()
@@ -305,35 +348,38 @@ func (a *App) startup(ctx context.Context) {
 	// 9. 初始化系統托盤
 	a.setupSystray()
 
-	// 10. 啟動啟動訊號監聽（用於單一實例喚回）
-	singleinstance.ListenForActivation(func() {
-		if a.ctx != nil {
+	// 10. 啟動啟動訊號監聽（用於單一實例喚回；server 模式略過）
+	if !isServerMode {
+		singleinstance.ListenForActivation(func() {
 			a.windowHiddenMu.Lock()
 			a.windowHidden = false
 			a.windowHiddenMu.Unlock()
-			runtime.WindowShow(a.ctx)
-			runtime.WindowUnminimise(a.ctx)
-		}
-		singleinstance.ActivateWindow("WinCMP Control Panel")
-	})
+			a.showMainWindow()
+			a.unminimiseMainWindow()
+			singleinstance.ActivateWindow("WinCMP Control Panel")
+		})
+	}
 
 	// 11. 啟動定時自動檢查更新
 	go a.startUpdateCheckTimer()
 
 	// 12. 安全兜底：5 秒後強行顯示主視窗，避免前端 JavaScript 崩潰導致視窗永久隱形
-	go func() {
-		time.Sleep(5 * time.Second)
-		if a.ctx != nil {
-			runtime.WindowShow(a.ctx)
-		}
-	}()
+	if !isServerMode {
+		go func() {
+			time.Sleep(5 * time.Second)
+			a.showMainWindow()
+		}()
+	}
+
+	return nil
 }
 
-// shutdown 在應用程式關閉時由 Wails 自動呼叫，安全停止所有背景服務與子進程並關閉日誌
-func (a *App) shutdown(ctx context.Context) {
+// ServiceShutdown 在應用程式關閉時由 Wails v3 自動呼叫，安全停止所有背景服務與子進程並關閉日誌
+func (a *App) ServiceShutdown() error {
 	a.saveLastServiceState()
 	a.stopAllServices()
 	a.closeAllLogWriters()
+	return nil
 }
 
 // stopAllServices 停止所有背景服務、終端會話與資料庫連線池
@@ -362,15 +408,16 @@ func (a *App) closeAllLogWriters() {
 	}
 }
 
-// beforeClose 在視窗關閉前由 Wails 呼叫。如果設定為「最小化到托盤」，則隱藏視窗並阻止退出。
-func (a *App) beforeClose(ctx context.Context) (prevent bool) {
+// onWindowClosing 在視窗關閉前由 Wails v3 WindowClosing Hook 呼叫。
+// 如果設定為「最小化到托盤」，則取消關閉事件並隱藏視窗。
+func (a *App) onWindowClosing(e *application.WindowEvent) {
 	a.quittingMu.RLock()
 	quitting := a.quitting
 	a.quittingMu.RUnlock()
 
 	// 如果正在完全退出，就讓它正常關閉
 	if quitting {
-		return false
+		return
 	}
 
 	// 檢查是否設定了「點擊關閉視窗時縮小至系統托盤」
@@ -378,11 +425,9 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 		a.windowHiddenMu.Lock()
 		a.windowHidden = true
 		a.windowHiddenMu.Unlock()
-		runtime.WindowHide(ctx)
-		return true // 阻止應用程式關閉
+		a.hideMainWindow()
+		e.Cancel() // 阻止應用程式關閉
 	}
-
-	return false
 }
 
 // ==========================================
@@ -563,14 +608,12 @@ func (a *App) handleLog(category string, msg string) {
 	}
 
 	// 1. 推送到 Wails 前端 (前端 React 會監聽 "log" 事件)
-	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "log", map[string]interface{}{
-			"category":    catKey,
-			"message":     msg,
-			"time":        timeStr,
-			"projectName": projectName,
-		})
-	}
+	a.emitEvent("log", map[string]interface{}{
+		"category":    catKey,
+		"message":     msg,
+		"time":        timeStr,
+		"projectName": projectName,
+	})
 
 	// 2. 寫入硬碟日誌檔
 	if catKey == "node" || catKey == "runtime" {
@@ -649,7 +692,7 @@ func (a *App) startResourceMonitoring() {
 					cpu, mem = a.resMonitor.GetCPUAndRAM()
 				}
 
-				runtime.EventsEmit(a.ctx, "resource_usage", map[string]interface{}{
+				a.emitEvent("resource_usage", map[string]interface{}{
 					"cpu":    cpu,
 					"memory": mem,
 				})
@@ -671,6 +714,9 @@ func (a *App) closeDBPool() {
 
 // saveLastServiceState 擷取當前所有服務狀態並寫入設定檔
 func (a *App) saveLastServiceState() {
+	if a.captureReadOnly {
+		return
+	}
 	a.saveStateMu.Lock()
 	defer a.saveStateMu.Unlock()
 
@@ -1037,6 +1083,9 @@ func (a *App) shouldCheckUpdate() bool {
 
 // startUpdateCheckTimer 定時檢查更新：依設定間隔輪詢（未達間隔則沿用快取狀態）
 func (a *App) startUpdateCheckTimer() {
+	if a.captureReadOnly {
+		return
+	}
 	// 啟動 5 秒後依間隔條件檢查，未達間隔則直接沿用已持久化之快取
 	time.Sleep(5 * time.Second)
 	if a.shouldCheckUpdate() {
@@ -1074,6 +1123,9 @@ func (a *App) persistUpdateCheckResult(hasUpdate bool, latestVersion string) {
 
 // restoreUpdateCheckResult 將指定的更新檢查狀態與時間戳記寫回設定檔
 func (a *App) restoreUpdateCheckResult(hasUpdate bool, latestVersion string, checkTime int64) {
+	if a.captureReadOnly {
+		return
+	}
 	a.saveStateMu.Lock()
 	defer a.saveStateMu.Unlock()
 	if a.appCfg == nil {
@@ -1094,10 +1146,7 @@ func (a *App) restoreUpdateCheckResult(hasUpdate bool, latestVersion string, che
 
 // emitUpdateAvailable 推送新版本可用事件
 func (a *App) emitUpdateAvailable(latestVersion, releaseNotes, publishedAt, downloadURL, assetType string) {
-	if a.ctx == nil {
-		return
-	}
-	runtime.EventsEmit(a.ctx, "update_available", map[string]interface{}{
+	a.emitEvent("update_available", map[string]interface{}{
 		"latest_version": latestVersion,
 		"release_notes":  releaseNotes,
 		"published_at":   publishedAt,
@@ -1127,11 +1176,9 @@ func (a *App) performUpdateCheck() {
 
 	a.persistUpdateCheckResult(info.HasUpdate, info.LatestVersion)
 
-	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "update_status", map[string]interface{}{
-			"has_update": info.HasUpdate,
-		})
-	}
+	a.emitEvent("update_status", map[string]interface{}{
+		"has_update": info.HasUpdate,
+	})
 
 	if info.HasUpdate {
 		a.handleLog("system", i18n.Tfmt("🔍 定時檢查發現新版本: %s", info.LatestVersion))

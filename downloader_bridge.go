@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"wincmp/internal/config"
 	"wincmp/internal/downloader"
 	"wincmp/internal/i18n"
@@ -585,13 +583,10 @@ func (a *App) restartDependencyAfterInstall(key string) {
 
 // emitProgress 發送依賴下載進度事件至 Wails 前端
 func (a *App) emitProgress(key string, status string, percent float64, current, total int64, errStr string) {
-	if a.ctx == nil {
-		return
-	}
 	currentMB := float64(current) / 1024 / 1024
 	totalMB := float64(total) / 1024 / 1024
 
-	runtime.EventsEmit(a.ctx, "dependency_progress", map[string]interface{}{
+	a.emitEvent("dependency_progress", map[string]interface{}{
 		"key":       key,
 		"status":    status,
 		"percent":   percent,

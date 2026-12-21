@@ -5,19 +5,21 @@ import {
   StartCaddy, StopCaddy, ReloadCaddy, StartMariaDB, StopMariaDB,
   StartMailpit, StopMailpit, StartRedis, StopRedis, RestartRedis, StartPHP, StopPHP,
   CheckMissingCoreDependencies, EnablePHPRedisExtension
-} from '../../wailsjs/go/main/App';
-import { config as wincmpConfig, main as wincmpMain, scanner } from '../../wailsjs/go/models';
+} from '../../bindings/wincmp/app';
+import * as wincmpConfig from '../../bindings/wincmp/internal/config/models';
+import * as wincmpMain from '../../bindings/wincmp/models';
+import * as scanner from '../../bindings/wincmp/internal/scanner/models';
 import DependencyManager from './DependencyManager';
 import PhpLifecycleBadge from './PhpLifecycleBadge';
 import { buildPhpLifecycleIndex } from '../phpLifecycle';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { Events } from '@wailsio/runtime';
 import { t, useLanguage } from '../i18n';
 
 let logsAutoExpanded = false;
 
 // 模組層級快取：保留最新狀態，避免切換 Tab 時重新掛載造成按鈕閃爍與狀態丟失
-let cachedServicesStatus: Record<string, boolean> | null = null;
-let cachedRestoringServices: Record<string, boolean> | null = null;
+let cachedServicesStatus: Record<string, boolean | undefined> | null = null;
+let cachedRestoringServices: Record<string, boolean | undefined> | null = null;
 let cachedRestorePending = false;
 let cachedScanResult: scanner.ScanResult | null = null;
 let cachedConfig: any = null;
@@ -90,8 +92,8 @@ export default function Dashboard() {
   useLanguage();
   const [config, setConfig] = useState<any>(() => cachedConfig);
   const [scanResult, setScanResult] = useState<scanner.ScanResult | null>(() => cachedScanResult);
-  const [servicesStatus, setServicesStatus] = useState<Record<string, boolean>>(() => cachedServicesStatus || {});
-  const [restoringServices, setRestoringServices] = useState<Record<string, boolean>>(() => cachedRestoringServices || {});
+  const [servicesStatus, setServicesStatus] = useState<Record<string, boolean | undefined>>(() => cachedServicesStatus || {});
+  const [restoringServices, setRestoringServices] = useState<Record<string, boolean | undefined>>(() => cachedRestoringServices || {});
   const [restorePending, setRestorePending] = useState<boolean>(() => cachedRestorePending);
   const [isStatusReady, setIsStatusReady] = useState(isInitialLoaded);
   const [loadingServices, setLoadingServices] = useState<Record<string, boolean>>({});
@@ -156,8 +158,8 @@ export default function Dashboard() {
     }
     initData();
 
-    const unsubscribe = EventsOn('services_status_changed', (snap: any) => {
-      applySnapshot(snap);
+    const unsubscribe = Events.On('services_status_changed', (ev: Events.WailsEvent) => {
+      applySnapshot(ev?.data);
     });
     return () => {
       active = false;

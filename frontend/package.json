@@ -11,6 +11,7 @@
     "screenshot:core": "node scripts/capture.cjs"
   },
   "dependencies": {
+    "@wailsio/runtime": "3.1.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^1.17.0",

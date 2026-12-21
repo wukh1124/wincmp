@@ -16,7 +16,6 @@ import (
 
 	_ "github.com/go-sql-driver/mysql"
 	mysql "github.com/go-sql-driver/mysql"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
 
 	"wincmp/internal/config"
@@ -102,6 +101,9 @@ func (a *App) GetConfig() *config.WincmpConfig {
 
 // SaveConfig 將新的設定檔寫入記憶體並持久化保存到 conf/wincmp.json
 func (a *App) SaveConfig(newCfg *config.WincmpConfig) error {
+	if a.captureReadOnly {
+		return nil
+	}
 	if newCfg == nil {
 		return fmt.Errorf("%s", i18n.T("設定檔為空，無法儲存"))
 	}
@@ -155,6 +157,9 @@ func (a *App) SaveConfig(newCfg *config.WincmpConfig) error {
 
 // SaveQuickSettings 快速儲存主題、語言與字體大小設定，避免與其他設定頁草稿衝突
 func (a *App) SaveQuickSettings(theme string, language string, fontSize string) error {
+	if a.captureReadOnly {
+		return nil
+	}
 	a.saveStateMu.Lock()
 	a.appCfg.Global.Theme = theme
 	a.appCfg.Global.Language = language
@@ -290,10 +295,7 @@ func (a *App) GetServicesStateSnapshot() ServicesStateSnapshot {
 
 // emitServicesStatusChanged 向前端推送最新的服務狀態與自動恢復進度快照
 func (a *App) emitServicesStatusChanged() {
-	if a.ctx == nil {
-		return
-	}
-	runtime.EventsEmit(a.ctx, "services_status_changed", a.GetServicesStateSnapshot())
+	a.emitEvent("services_status_changed", a.GetServicesStateSnapshot())
 }
 
 // ==========================================
@@ -882,7 +884,7 @@ func (a *App) triggerHostsUpdate() {
 	if err := hosts.CheckWritable(); err != nil {
 		errMsg := i18n.T("更新系統 Hosts 失敗 (可能需要管理員權限)")
 		a.handleErrorLog("system", errMsg, err)
-		runtime.EventsEmit(a.ctx, "hosts_update_failed", fmt.Sprintf("%v", err))
+		a.emitEvent("hosts_update_failed", fmt.Sprintf("%v", err))
 		return
 	}
 
@@ -907,7 +909,7 @@ func (a *App) triggerHostsUpdate() {
 			a.handleLog("system", i18n.T("已自動清除無效的 Hosts 備份檔"))
 		}
 
-		runtime.EventsEmit(a.ctx, "hosts_update_failed", fmt.Sprintf("%v", err))
+		a.emitEvent("hosts_update_failed", fmt.Sprintf("%v", err))
 		return
 	}
 
@@ -1019,12 +1021,14 @@ func (a *App) OpenPathInExplorer(path string) error {
 
 // SelectFolder 彈出 Wails 原生的目錄選擇對話框，並回傳選擇的路徑
 func (a *App) SelectFolder() (string, error) {
-	if a.ctx == nil {
+	if a.wailsApp == nil {
 		return "", fmt.Errorf("%s", i18n.T("應用程式 Context 未初始化"))
 	}
-	path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: i18n.T("選擇專案目錄"),
-	})
+	path, err := a.wailsApp.Dialog.OpenFile().
+		SetTitle(i18n.T("選擇專案目錄")).
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -1486,26 +1490,22 @@ func (a *App) StartTerminalSession(projName string, cols int, rows int) (string,
 	var sessionIDMu sync.RWMutex
 
 	realOnOutput := func(data string) {
-		if a.ctx != nil {
-			sessionIDMu.RLock()
-			sID := sessionID
-			sessionIDMu.RUnlock()
-			runtime.EventsEmit(a.ctx, "terminal_output", map[string]string{
-				"sessionId": sID,
-				"data":      data,
-			})
-		}
+		sessionIDMu.RLock()
+		sID := sessionID
+		sessionIDMu.RUnlock()
+		a.emitEvent("terminal_output", map[string]string{
+			"sessionId": sID,
+			"data":      data,
+		})
 	}
 
 	realOnExit := func() {
-		if a.ctx != nil {
-			sessionIDMu.RLock()
-			sID := sessionID
-			sessionIDMu.RUnlock()
-			runtime.EventsEmit(a.ctx, "terminal_exit", map[string]string{
-				"sessionId": sID,
-			})
-		}
+		sessionIDMu.RLock()
+		sID := sessionID
+		sessionIDMu.RUnlock()
+		a.emitEvent("terminal_exit", map[string]string{
+			"sessionId": sID,
+		})
 	}
 
 	sID, err := a.termMgr.StartTerminal(projName, shellPath, cwd, cols, rows, realOnOutput, realOnExit)
@@ -1569,7 +1569,7 @@ func (a *App) RestartApp() error {
 		return fmt.Errorf(i18n.T("自動重啟失敗: %w"), err)
 	}
 
-	runtime.Quit(a.ctx)
+	a.quitApplication()
 	return nil
 }
 
@@ -1885,11 +1885,9 @@ func (a *App) CheckNewVersion(force bool) (*updater.ReleaseInfo, error) {
 		if changed {
 			a.persistUpdateCheckResult(info.HasUpdate, info.LatestVersion)
 		}
-		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "update_status", map[string]interface{}{
-				"has_update": info.HasUpdate,
-			})
-		}
+		a.emitEvent("update_status", map[string]interface{}{
+			"has_update": info.HasUpdate,
+		})
 		if info.HasUpdate {
 			a.emitUpdateAvailable(
 				info.LatestVersion,
@@ -1924,33 +1922,27 @@ func (a *App) StartAutoUpdate(downloadURL string, assetType string) error {
 			}
 
 			// 將下載進度推送到前端
-			if a.ctx != nil {
-				runtime.EventsEmit(a.ctx, "update_progress", map[string]interface{}{
-					"status":    "downloading",
-					"percent":   percent,
-					"currentMB": float64(current) / 1024 / 1024,
-					"totalMB":   float64(total) / 1024 / 1024,
-				})
-			}
+			a.emitEvent("update_progress", map[string]interface{}{
+				"status":    "downloading",
+				"percent":   percent,
+				"currentMB": float64(current) / 1024 / 1024,
+				"totalMB":   float64(total) / 1024 / 1024,
+			})
 		})
 
 		if err != nil {
 			a.handleErrorLog("system", i18n.T("自動更新失敗"), err)
-			if a.ctx != nil {
-				runtime.EventsEmit(a.ctx, "update_progress", map[string]interface{}{
-					"status": "error",
-					"error":  err.Error(),
-				})
-			}
+			a.emitEvent("update_progress", map[string]interface{}{
+				"status": "error",
+				"error":  err.Error(),
+			})
 			return
 		}
 
 		a.handleLog("system", i18n.T("自動更新成功，程式即將重啟！"))
-		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "update_progress", map[string]interface{}{
-				"status": "completed",
-			})
-		}
+		a.emitEvent("update_progress", map[string]interface{}{
+			"status": "completed",
+		})
 
 		// 在啟動新版之前先持久化目前服務狀態並安全停止所有子服務，避免新版搶先啟動時撞 Port
 		a.saveLastServiceState()
@@ -1987,12 +1979,10 @@ func (a *App) StartAutoUpdate(downloadURL string, assetType string) error {
 			// 重新搶回單實例鎖
 			_, _ = singleinstance.TryAcquire()
 
-			if a.ctx != nil {
-				runtime.EventsEmit(a.ctx, "update_progress", map[string]interface{}{
-					"status": "error",
-					"error":  i18n.Tfmt("新版本啟動失敗（可能受防毒軟體或權限攔截），已自動為您復原原版本。\n\n建議指引：\n請前往官方 Releases 頁面手動下載更新包：\n%s", downloadURL),
-				})
-			}
+			a.emitEvent("update_progress", map[string]interface{}{
+				"status": "error",
+				"error":  i18n.Tfmt("新版本啟動失敗（可能受防毒軟體或權限攔截），已自動為您復原原版本。\n\n建議指引：\n請前往官方 Releases 頁面手動下載更新包：\n%s", downloadURL),
+			})
 			return // 終止流程，絕不退出，讓用戶能繼續使用原版本！
 		}
 
@@ -2036,9 +2026,7 @@ func (a *App) ShowMainWindow() error {
 	a.windowHiddenMu.Lock()
 	a.windowHidden = false
 	a.windowHiddenMu.Unlock()
-	if a.ctx != nil {
-		runtime.WindowShow(a.ctx)
-	}
+	a.showMainWindow()
 	return nil
 }
 

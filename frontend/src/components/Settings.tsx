@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Settings as SettingsIcon, Save, FolderOpen, Shield, Database, Mail, Languages, Info, FileText, Palette, Check, Lock, Zap } from 'lucide-react';
-import { GetConfig, SaveConfig, SelectFolder, OpenFolder, OpenSystemConfigFile } from '../../wailsjs/go/main/App';
+import { GetConfig, SaveConfig, SelectFolder, OpenFolder, OpenSystemConfigFile } from '../../bindings/wincmp/app';
 import { logStore } from './logStore';
 import { t, useLanguage, setLanguage, getLanguage } from '../i18n';
 import { useTheme, THEMES, ThemeId } from './ThemeContext';

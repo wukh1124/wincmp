@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"wincmp/internal/composer"
 	"wincmp/internal/config"
 	"wincmp/internal/i18n"
@@ -94,20 +93,16 @@ func (a *App) RunComposerCommand(projName string, composerVer string, args []str
 	return mgr.Start(
 		opts,
 		func(runID string, chunk string) {
-			if a.ctx != nil {
-				runtime.EventsEmit(a.ctx, "composer_output", map[string]string{
-					"runId": runID,
-					"data":  chunk,
-				})
-			}
+			a.emitEvent("composer_output", map[string]string{
+				"runId": runID,
+				"data":  chunk,
+			})
 		},
 		func(runID string, entry composer.HistoryEntry) {
-			if a.ctx != nil {
-				runtime.EventsEmit(a.ctx, "composer_exit", map[string]interface{}{
-					"runId": runID,
-					"entry": entry,
-				})
-			}
+			a.emitEvent("composer_exit", map[string]interface{}{
+				"runId": runID,
+				"entry": entry,
+			})
 		},
 	)
 }

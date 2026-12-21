@@ -8,8 +8,8 @@ import ResourceMonitor from './components/ResourceMonitor';
 import TerminalLogs from './components/TerminalLogs';
 import VersionUpdate from './components/VersionUpdate';
 import DependencyManager from './components/DependencyManager';
-import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
-import { GetAppVersion, IsAdmin, GetConfig, SaveQuickSettings, ShowMainWindow, GetDependencyConfig, FetchRemoteDependencies, GetScanResult } from '../wailsjs/go/main/App';
+import { Events, Browser } from '@wailsio/runtime';
+import { GetAppVersion, IsAdmin, GetConfig, SaveQuickSettings, ShowMainWindow, GetDependencyConfig, FetchRemoteDependencies, GetScanResult } from '../bindings/wincmp/app';
 import logo from './assets/images/icon.svg';
 import { t, setLanguage, useLanguage, getLanguage } from './i18n';
 import { useTheme, THEMES } from './components/ThemeContext';
@@ -246,24 +246,27 @@ export default function App() {
 
   // 訂閱 Go 端推送的 CPU / RAM 資源佔用
   useEffect(() => {
-    const handleResourceUpdate = (data: any) => {
+    const handleResourceUpdate = (ev: Events.WailsEvent) => {
+      const data = ev?.data;
       if (data) {
         setSystemResources({ cpu: data.cpu || 0, memory: data.memory || 0 });
       }
     };
-    const unsubscribe = EventsOn('resource_usage', handleResourceUpdate);
+    const unsubscribe = Events.On('resource_usage', handleResourceUpdate);
     return () => { unsubscribe(); };
   }, []);
 
   // 訂閱版本更新通知
   useEffect(() => {
-    const handleUpdateAvailable = (data: any) => {
+    const handleUpdateAvailable = (ev: Events.WailsEvent) => {
+      const data = ev?.data;
       setHasUpdate(true);
       if (data && typeof data.latest_version === 'string' && data.latest_version) {
         setLatestVersion(data.latest_version);
       }
     };
-    const handleUpdateStatus = (data: any) => {
+    const handleUpdateStatus = (ev: Events.WailsEvent) => {
+      const data = ev?.data;
       if (data && typeof data.has_update === 'boolean') {
         setHasUpdate(data.has_update);
         if (!data.has_update) {
@@ -271,8 +274,8 @@ export default function App() {
         }
       }
     };
-    const unsubscribe = EventsOn('update_available', handleUpdateAvailable);
-    const unsubscribeStatus = EventsOn('update_status', handleUpdateStatus);
+    const unsubscribe = Events.On('update_available', handleUpdateAvailable);
+    const unsubscribeStatus = Events.On('update_status', handleUpdateStatus);
     const handleHasUpdateSync = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       setHasUpdate(detail === true);
@@ -287,7 +290,8 @@ export default function App() {
 
   // 訂閱 Hosts 更新失敗通知，彈出自訂 Alert (含本次啟動不再提醒選項)
   useEffect(() => {
-    const handleHostsUpdateFailed = async (errStr: any) => {
+    const handleHostsUpdateFailed = async (ev: Events.WailsEvent) => {
+      const errStr = ev?.data;
       if (sessionStorage.getItem('wincmp_skip_hosts_alert') === 'true') {
         return;
       }
@@ -301,7 +305,7 @@ export default function App() {
         sessionStorage.setItem('wincmp_skip_hosts_alert', 'true');
       }
     };
-    const unsubscribe = EventsOn('hosts_update_failed', handleHostsUpdateFailed);
+    const unsubscribe = Events.On('hosts_update_failed', handleHostsUpdateFailed);
     return () => { unsubscribe(); };
   }, []);
 
@@ -775,7 +779,7 @@ export default function App() {
             <div className="h-3 w-[1px]" style={{ background: 'var(--border)' }} />
             <button
               type="button"
-              onClick={() => BrowserOpenURL(DOCS_URL)}
+              onClick={() => Browser.OpenURL(DOCS_URL)}
               className="inline-flex items-center gap-1.5 text-xs font-semibold leading-none rounded-sm outline-none transition-opacity hover:opacity-70 focus-visible:ring-1 focus-visible:ring-[var(--status-info)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
               style={{ color: 'var(--status-info)' }}
               title={t("開啟 WinCMP 使用文檔")}

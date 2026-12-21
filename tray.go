@@ -1,3 +1,5 @@
+//go:build !server
+
 package main
 
 import (
@@ -5,7 +7,6 @@ import (
 	goruntime "runtime"
 
 	"fyne.io/systray"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"wincmp/internal/i18n"
 )
@@ -35,12 +36,10 @@ func (a *App) onTrayReady() {
 		for {
 			select {
 			case <-a.trayShowItem.ClickedCh:
-				if a.ctx != nil {
-					a.windowHiddenMu.Lock()
-					a.windowHidden = false
-					a.windowHiddenMu.Unlock()
-					runtime.WindowShow(a.ctx)
-				}
+				a.windowHiddenMu.Lock()
+				a.windowHidden = false
+				a.windowHiddenMu.Unlock()
+				a.showMainWindow()
 			case <-a.trayQuitItem.ClickedCh:
 				a.quitApp()
 				return
@@ -72,8 +71,6 @@ func (a *App) quitApp() {
 	a.quitting = true
 	a.quittingMu.Unlock()
 
-	// 觸發 Wails 的關閉流程，以確保執行 OnShutdown 並關閉所有子進程
-	if a.ctx != nil {
-		runtime.Quit(a.ctx)
-	}
+	// 觸發 Wails 的關閉流程，以確保執行 ServiceShutdown 並關閉所有子進程
+	a.quitApplication()
 }

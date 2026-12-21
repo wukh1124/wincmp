@@ -8,8 +8,8 @@ import {
   StartProjectRuntime, StopProjectRuntime, ReloadCaddy,
   OpenFolder, SelectFolder, DetectProjectPath, OpenProjectCaddyfile,
   GetDefaultCommandTemplate, GetPortOccupiedProcess, KillProcessByPort
-} from '../../wailsjs/go/main/App';
-import { EventsOn, BrowserOpenURL } from '../../wailsjs/runtime/runtime';
+} from '../../bindings/wincmp/app';
+import { Events, Browser } from '@wailsio/runtime';
 import { t, useLanguage } from '../i18n';
 import { DOCS_URL } from '../links';
 
@@ -242,7 +242,8 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
 
   useEffect(() => {
     const timer = setInterval(() => updateStatus(), 2000);
-    const unsubscribe = EventsOn('services_status_changed', (snap: any) => {
+    const unsubscribe = Events.On('services_status_changed', (ev: Events.WailsEvent) => {
+      const snap = ev?.data;
       if (snap?.statuses) {
         setServicesStatus(snap.statuses);
       }
@@ -306,7 +307,16 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
   };
 
   const updateStatus = async () => {
-    try { setServicesStatus(await GetServicesStatus()); } catch (err) { console.error("更新狀態失敗:", err); }
+    try {
+      const statusMap = await GetServicesStatus();
+      const normalized: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(statusMap || {})) {
+        normalized[k] = !!v;
+      }
+      setServicesStatus(normalized);
+    } catch (err) {
+      console.error("更新狀態失敗:", err);
+    }
   };
 
   const isRuntimeProject = (type?: string) => type && !['static', 'laravel', 'php'].includes(type);
@@ -759,7 +769,7 @@ export default function Projects({ highlightedProjectName, clearHighlight }: { h
               </button>
               <button
                 type="button"
-                onClick={() => BrowserOpenURL(DOCS_URL)}
+                onClick={() => Browser.OpenURL(DOCS_URL)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition hover:opacity-85"
                 style={{ borderColor: 'var(--border)', background: 'var(--card)', color: 'var(--fg-2)' }}
               >

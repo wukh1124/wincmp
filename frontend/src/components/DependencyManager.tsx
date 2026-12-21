@@ -9,8 +9,8 @@ import {
   GetDependencyConfig, FetchRemoteDependencies, DownloadDependency,
   ScanServices, GetScanResult, UninstallDependency, OpenDependencyFolder,
   RemoveStaleDependencyVersion, EnablePHPRedisExtension
-} from '../../wailsjs/go/main/App';
-import { EventsOn, BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime';
+} from '../../bindings/wincmp/app';
+import { Events, Browser, Clipboard } from '@wailsio/runtime';
 import { t, useLanguage } from '../i18n';
 import PhpLifecycleBadge from './PhpLifecycleBadge';
 import { buildPhpLifecycleIndex, toMajorMin } from '../phpLifecycle';
@@ -187,7 +187,8 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
   }, []);
 
   useEffect(() => {
-    const handleProgress = (data: any) => {
+    const handleProgress = (ev: Events.WailsEvent) => {
+      const data = ev?.data;
       if (data && data.key) {
         setProgressMap(prev => ({ ...prev, [data.key]: { status: data.status, percent: data.percent, currentMB: data.currentMB, totalMB: data.totalMB, error: data.error } }));
         if (data.status === 'completed') {
@@ -207,7 +208,7 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
         }
       }
     };
-    const unsubscribe = EventsOn('dependency_progress', handleProgress);
+    const unsubscribe = Events.On('dependency_progress', handleProgress);
     return () => { unsubscribe(); };
   }, [onInstalled]);
 
@@ -265,7 +266,7 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
       } else {
-        await ClipboardSetText(url);
+        await Clipboard.SetText(url);
       }
       setCopiedKey(key);
       setTimeout(() => {
@@ -350,7 +351,7 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
   const phpKeys = depConfig
     ? Object.keys(depConfig)
       .filter(k => (k.startsWith('php_') || k.startsWith('php')) && !k.startsWith('php_redis') && k !== 'php')
-      .sort((a, b) => compareVersions(depConfig[b].version, depConfig[a].version))
+      .sort((a, b) => compareVersions(depConfig[b]?.version || '', depConfig[a]?.version || ''))
     : [];
 
   // ─── Styles ─────────────────────────────────────────────
@@ -719,7 +720,7 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
                         onClick={(e) => {
                           e.stopPropagation();
                           setActiveDropdown(null);
-                          BrowserOpenURL(spec.source_url || spec.homepage!);
+                          Browser.OpenURL(spec.source_url || spec.homepage!);
                         }}
                         className="dropdown-menu-item w-full text-left px-2.5 py-1.5 text-xs rounded-lg flex items-center gap-2 hover:bg-[var(--surface-hover)] text-[var(--fg)] transition"
                       >
@@ -929,7 +930,7 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
                           <td className="py-2 px-3 font-mono text-[10px] text-[var(--accent)]">{item.license}</td>
                           <td className="py-2 px-3">
                             <button
-                              onClick={() => BrowserOpenURL(item.url)}
+                              onClick={() => Browser.OpenURL(item.url)}
                               className="inline-flex items-center gap-1 hover:underline text-[10px] cursor-pointer"
                               style={{ color: 'var(--status-info)' }}
                             >

@@ -1,4 +1,4 @@
-import { phpver } from '../wailsjs/go/models';
+import * as phpver from '../bindings/wincmp/internal/phpver/models';
 
 export type PhpLifecycleState = 'supported' | 'warning' | 'eol';
 

@@ -4,14 +4,14 @@ import {
   RotateCw, Copy, Check, Clock, AlertTriangle,
   ChevronDown, ChevronRight, ArrowDown, WrapText
 } from 'lucide-react';
-import { EventsOn, BrowserOpenURL } from '../../wailsjs/runtime/runtime';
+import { Events, Browser } from '@wailsio/runtime';
 import {
   RunComposerCommand,
   StopComposerCommand,
   GetComposerHistory,
   ClearComposerHistory,
-} from '../../wailsjs/go/main/App';
-import { composer } from '../../wailsjs/go/models';
+} from '../../bindings/wincmp/app';
+import * as composer from '../../bindings/wincmp/internal/composer/models';
 import { t, useLanguage } from '../i18n';
 
 interface ProjectInfo {
@@ -197,7 +197,7 @@ function renderAnsiText(raw: string): React.ReactNode {
       nodes.push(
         <span
           key={key++}
-          onClick={() => BrowserOpenURL(targetUrl)}
+          onClick={() => Browser.OpenURL(targetUrl)}
           title={targetUrl}
           className="hover:underline cursor-pointer"
           style={style}
@@ -322,7 +322,7 @@ export default function ComposerModal({ project, scanResult, isOpen, onClose }: 
     setLoadingHistory(true);
 
     GetComposerHistory(project.name, 0, 5)
-      .then((page: composer.HistoryPage) => {
+      .then((page: composer.HistoryPage | null) => {
         const items = page?.items || [];
         setHistoryItems(items);
         setHistoryTotal(page?.total || 0);
@@ -355,7 +355,8 @@ export default function ComposerModal({ project, scanResult, isOpen, onClose }: 
   useEffect(() => {
     if (!isOpen) return;
 
-    const unsubOutput = EventsOn('composer_output', (res: { runId: string; data: string }) => {
+    const unsubOutput = Events.On('composer_output', (ev: Events.WailsEvent) => {
+      const res = ev?.data as { runId: string; data: string } | undefined;
       if (!res || res.runId !== activeRunIdRef.current) return;
       setLiveOutput((prev) => {
         const next = prev + res.data;
@@ -372,7 +373,8 @@ export default function ComposerModal({ project, scanResult, isOpen, onClose }: 
       });
     });
 
-    const unsubExit = EventsOn('composer_exit', (res: { runId: string; entry: composer.HistoryEntry }) => {
+    const unsubExit = Events.On('composer_exit', (ev: Events.WailsEvent) => {
+      const res = ev?.data as { runId: string; entry: composer.HistoryEntry } | undefined;
       if (!res || res.runId !== activeRunIdRef.current) return;
       const sessionFullOutput = liveOutputRef.current;
       setActiveRunId(null);

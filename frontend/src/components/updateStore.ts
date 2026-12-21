@@ -1,5 +1,5 @@
-import { CheckNewVersion, GetAppVersion, GetReleaseNotesByTag, StartAutoUpdate } from '../../wailsjs/go/main/App';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { CheckNewVersion, GetAppVersion, GetReleaseNotesByTag, StartAutoUpdate } from '../../bindings/wincmp/app';
+import { Events } from '@wailsio/runtime';
 import { t } from '../i18n';
 
 export interface ReleaseHistoryItem {
@@ -67,7 +67,8 @@ class UpdateStore {
 
   constructor() {
     // 單例常駐監聽下載進度，切換分頁不中斷進度顯示
-    EventsOn('update_progress', (data: any) => {
+    Events.On('update_progress', (ev: Events.WailsEvent) => {
+      const data = ev?.data;
       if (!data) return;
       if (data.status === 'downloading') {
         this.setState({

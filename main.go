@@ -7,9 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"wincmp/internal/singleinstance"
 )
@@ -37,66 +36,82 @@ func init() {
 
 func main() {
 	isRestart := false
+	captureReadOnly := strings.TrimSpace(os.Getenv("WINCMP_CAPTURE_READONLY")) == "1"
 	for _, arg := range os.Args {
 		if arg == "--restart" {
 			isRestart = true
-			break
+		}
+		if arg == "--capture-readonly" {
+			captureReadOnly = true
 		}
 	}
 
-	// ─── 單一執行個體防護 ──────────────────────────────
-	var isFirst bool
-	var err error
-	if isRestart {
-		// 如果是重啟，最多等待 10 秒讓舊進程完整退出（包含固定檔名 WinCMP.exe 與防毒掃描延遲）
-		isFirst, err = singleinstance.TryAcquireForRestart(10 * time.Second)
-	} else {
-		isFirst, err = singleinstance.TryAcquire()
-	}
+	// ─── 單一執行個體防護（headless server 模式略過，避免與本機執行中的正式版衝突） ───
+	if !isServerMode {
+		var isFirst bool
+		var err error
+		if isRestart {
+			// 如果是重啟，最多等待 10 秒讓舊進程完整退出（包含固定檔名 WinCMP.exe 與防毒掃描延遲）
+			isFirst, err = singleinstance.TryAcquireForRestart(10 * time.Second)
+		} else {
+			isFirst, err = singleinstance.TryAcquire()
+		}
 
-	if err != nil {
-		// Mutex 建立失敗，保守地繼續執行
-		println("Warning: failed to check single instance mutex:", err.Error())
-	} else if !isFirst {
-		// 已有另一個 WinCMP 在執行，透過管道喚回現有視窗，然後退出
-		singleinstance.BringExistingToFront()
-		os.Exit(0)
-	}
-	defer singleinstance.Release()
+		if err != nil {
+			// Mutex 建立失敗，保守地繼續執行
+			println("Warning: failed to check single instance mutex:", err.Error())
+		} else if !isFirst {
+			// 已有另一個 WinCMP 在執行，透過管道喚回現有視窗，然後退出
+			singleinstance.BringExistingToFront()
+			os.Exit(0)
+		}
+		defer singleinstance.Release()
 
-	// 相容從 v2.1.9 等不同檔名舊版重啟：等待同目錄下舊 WinCMP 行程完全退出，
-	// 確保舊版已完成設定檔寫入並透過 Job Object 釋放所有子服務 Port。
-	if isRestart {
-		if execPath, exeErr := os.Executable(); exeErr == nil {
-			singleinstance.WaitForSiblingWinCMPExit(filepath.Dir(execPath), 10*time.Second)
+		// 相容從 v2.1.9 等不同檔名舊版重啟：等待同目錄下舊 WinCMP 行程完全退出，
+		// 確保舊版已完成設定檔寫入並透過 Job Object 釋放所有子服務 Port。
+		if isRestart {
+			if execPath, exeErr := os.Executable(); exeErr == nil {
+				singleinstance.WaitForSiblingWinCMPExit(filepath.Dir(execPath), 10*time.Second)
+			}
 		}
 	}
 
 	// 建立應用程式實例
 	app := NewApp()
 	app.isRestart = isRestart
+	app.captureReadOnly = captureReadOnly
 
-	// 啟動 Wails 視窗應用程式
-	err = wails.Run(&options.App{
-		Title:     "WinCMP Control Panel",
-		Width:     1440,
-		Height:    840,
-		MinWidth:  1100,
-		MinHeight: 700,
-		StartHidden: true,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	// 建立 Wails v3 應用程式
+	wailsApp := application.New(application.Options{
+		Name:        "WinCMP",
+		Description: "WinCMP Control Panel",
+		Services: []application.Service{
+			application.NewService(app),
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		OnBeforeClose:    app.beforeClose,
-		Bind: []interface{}{
-			app,
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+		Server: application.ServerOptions{
+			Host: "localhost",
+			Port: 34115,
 		},
 	})
+	app.wailsApp = wailsApp
 
-	if err != nil {
+	// 建立主視窗（注意：Wails v3 的 RGB Alpha 為 0-255，使用 NewRGB 預設 255 不透明）
+	mainWin := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "WinCMP Control Panel",
+		Width:            1440,
+		Height:           840,
+		MinWidth:         1100,
+		MinHeight:        700,
+		Hidden:           true,
+		BackgroundColour: application.NewRGB(27, 38, 54),
+	})
+	app.mainWin = mainWin
+	mainWin.RegisterHook(events.Common.WindowClosing, app.onWindowClosing)
+
+	if err := wailsApp.Run(); err != nil {
 		println("Error:", err.Error())
 	}
 }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Trash2, ArrowDown, ChevronDown, Repeat, Copy, Check, FolderOpen, FolderSearch, ListChecks } from 'lucide-react';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
-import { GetCategoryLogFilePath, OpenCategoryLogFile, OpenCategoryLogFolder } from '../../wailsjs/go/main/App';
+import { Events } from '@wailsio/runtime';
+import { GetCategoryLogFilePath, OpenCategoryLogFile, OpenCategoryLogFolder } from '../../bindings/wincmp/app';
 import { logStore, LogData } from './logStore';
 import { t, useLanguage } from '../i18n';
 
@@ -98,7 +98,8 @@ export default function TerminalLogs({ onCollapse }: TerminalLogsProps) {
 
   // 訂閱 Go 端的日誌 Event
   useEffect(() => {
-    const handleAutoSwitch = (data: any) => {
+    const handleAutoSwitch = (ev: Events.WailsEvent) => {
+      const data = ev?.data;
       if (!data || !data.category) return;
       const category = data.category === 'node' ? 'runtime' : data.category;
       const projName = category === 'runtime' ? data.projectName : undefined;
@@ -146,7 +147,7 @@ export default function TerminalLogs({ onCollapse }: TerminalLogsProps) {
       }
     };
 
-    const unsubscribe = EventsOn('log', handleAutoSwitch);
+    const unsubscribe = Events.On('log', handleAutoSwitch);
 
     return () => {
       unsubscribe();

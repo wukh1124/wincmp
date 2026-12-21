@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, RefreshCw, Terminal as TermIcon, ShieldAlert } from 'lucide-react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
-import { StartTerminalSession, SendTerminalInput, ResizeTerminal, StopTerminalSession } from '../../wailsjs/go/main/App';
+import { Events } from '@wailsio/runtime';
+import { StartTerminalSession, SendTerminalInput, ResizeTerminal, StopTerminalSession } from '../../bindings/wincmp/app';
 import { t, useLanguage } from '../i18n';
 import { useTheme } from './ThemeContext';
 import '@xterm/xterm/css/xterm.css';
@@ -134,8 +134,8 @@ export default function ProjectTerminal({ projectName, isOpen, onClose }: Projec
         const sID = await StartTerminalSession(projectName, cols, rows);
         sessionIDRef.current = sID; setIsReady(true);
         term.onData((data) => { SendTerminalInput(sID, data).catch((err) => { console.error("發送終端輸入失敗:", err); }); });
-        unsubOutput = EventsOn('terminal_output', (res: { sessionId: string; data: string }) => { if (res.sessionId === sID) term.write(res.data); });
-        unsubExit = EventsOn('terminal_exit', (res: { sessionId: string }) => { if (res.sessionId === sID) term.writeln('\r\n\x1b[38;5;203m🚫 [WinCMP] ' + t("終端會話已中斷或關閉") + '\x1b[0m\r\n'); });
+        unsubOutput = Events.On('terminal_output', (ev: Events.WailsEvent) => { const res = ev?.data as { sessionId: string; data: string } | undefined; if (res && res.sessionId === sID) term.write(res.data); });
+        unsubExit = Events.On('terminal_exit', (ev: Events.WailsEvent) => { const res = ev?.data as { sessionId: string } | undefined; if (res && res.sessionId === sID) term.writeln('\r\n\x1b[38;5;203m🚫 [WinCMP] ' + t("終端會話已中斷或關閉") + '\x1b[0m\r\n'); });
         containerResizeObserver.current = new ResizeObserver(() => {
           if (!fitAddonRef.current || !termInstance.current || !sessionIDRef.current) return;
           try {

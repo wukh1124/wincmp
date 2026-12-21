@@ -1,4 +1,4 @@
-import { GetDetailedResources, RefreshDetailedResources } from '../../wailsjs/go/main/App';
+import { GetDetailedResources, RefreshDetailedResources } from '../../bindings/wincmp/app';
 
 export interface ProcessResource {
   cpu: number;

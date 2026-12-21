@@ -1,5 +1,5 @@
-import { EventsOn } from '../../wailsjs/runtime/runtime';
-import { GetConfig, GetCategoryLogs } from '../../wailsjs/go/main/App';
+import { Events } from '@wailsio/runtime';
+import { GetConfig, GetCategoryLogs } from '../../bindings/wincmp/app';
 
 export interface LogLine {
   text: string;
@@ -129,7 +129,8 @@ class LogStore {
     if (this.initialized) return;
 
     try {
-      EventsOn('log', (data: any) => {
+      Events.On('log', (ev: Events.WailsEvent) => {
+        const data = ev?.data;
         console.log('[logStore] Received log payload:', data);
         if (!data || !data.category) return;
         const category = data.category === 'node' ? 'runtime' : data.category;

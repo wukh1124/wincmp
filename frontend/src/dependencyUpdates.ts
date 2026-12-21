@@ -7,7 +7,7 @@ export interface DependencyItem {
   source_url?: string;
 }
 
-export type DependencyConfig = Record<string, DependencyItem>;
+export type DependencyConfig = Record<string, DependencyItem | undefined>;
 
 export interface UpdatableDependency {
   key: string;

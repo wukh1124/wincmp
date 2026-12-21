@@ -3,7 +3,7 @@ import { Database, RefreshCw, ExternalLink, AlertTriangle, Table, Zap, Search, K
 import {
   IsMariaDBRunning, QueryDatabases, QueryTables, OpenInHeidiSQL, GetConfig,
   RedisPing, RedisGetDBList, RedisScanKeys, RedisGetKeyDetail
-} from '../../wailsjs/go/main/App';
+} from '../../bindings/wincmp/app';
 import { t, useLanguage } from '../i18n';
 
 interface RedisKeyItem {

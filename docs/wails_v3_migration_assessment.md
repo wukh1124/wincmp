@@ -268,6 +268,8 @@ Wails v3 內建了 `SingleInstance`、`SystemTray`、`Updater`，但對照 WinCM
 
 ### Phase 1：Wails v3 技術探勘 Spike（建議 2027-01 ~ 2027-02，1–2 天）
 
+> 實測結果已記錄於 [wails_v3_phase1_spike_report.md](wails_v3_phase1_spike_report.md)（`spike/wails-v3` 分支，四項探勘驗證全數通過）。
+
 開立獨立分支（例如 `spike/wails-v3`），只驗證 4 個不確定點，驗證完即記錄結論：
 
 1. 本機安裝當時最新穩定版 `wails3` 並執行 `wails3 doctor`，確認 Windows 建置免 CGO、單一 `.exe` 大小、PerMonitorV2 高 DPI 表現與 Low IL -> Medium IL `icacls` 行為。
