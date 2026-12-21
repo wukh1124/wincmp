@@ -4,7 +4,7 @@ import {
   GetConfig, SaveConfig, ScanServices, GetScanResult, GetServicesStateSnapshot,
   StartCaddy, StopCaddy, ReloadCaddy, StartMariaDB, StopMariaDB,
   StartMailpit, StopMailpit, StartRedis, StopRedis, RestartRedis, StartPHP, StopPHP,
-  CheckMissingCoreDependencies
+  CheckMissingCoreDependencies, EnablePHPRedisExtension
 } from '../../wailsjs/go/main/App';
 import { config as wincmpConfig, main as wincmpMain, scanner } from '../../wailsjs/go/models';
 import DependencyManager from './DependencyManager';
@@ -285,9 +285,7 @@ export default function Dashboard() {
 
   const handleEnablePHPRedis = async () => {
     try {
-      if ((window as any).go?.main?.App?.EnablePHPRedisExtension) {
-        await (window as any).go.main.App.EnablePHPRedisExtension();
-      }
+      await EnablePHPRedisExtension();
       await (window as any).customAlert(t("已成功平滑啟用 php.ini 中的 Redis 擴充！若 PHP 已在運行，請重啟 PHP 服務以生效。"));
       const res = await ScanServices();
       setScanResult(res);

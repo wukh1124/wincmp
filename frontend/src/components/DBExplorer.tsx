@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Database, RefreshCw, ExternalLink, AlertTriangle, Table, Zap, Search, Key, Clock, ChevronRight, ChevronDown, Folder, Copy, Check } from 'lucide-react';
-import { IsMariaDBRunning, QueryDatabases, QueryTables, OpenInHeidiSQL, GetConfig } from '../../wailsjs/go/main/App';
+import {
+  IsMariaDBRunning, QueryDatabases, QueryTables, OpenInHeidiSQL, GetConfig,
+  RedisPing, RedisGetDBList, RedisScanKeys, RedisGetKeyDetail
+} from '../../wailsjs/go/main/App';
 import { t, useLanguage } from '../i18n';
 
 interface RedisKeyItem {
@@ -539,10 +542,7 @@ export default function DBExplorer() {
     if (isManual) setIsLoadingRedis(true);
     const startTime = Date.now();
     try {
-      let isAlive = false;
-      if ((window as any).go?.main?.App?.RedisPing) {
-        isAlive = await (window as any).go.main.App.RedisPing();
-      }
+      const isAlive = await RedisPing();
       setIsRedisRunning(isAlive);
       if (isAlive) {
         await fetchRedisDBList();
@@ -570,21 +570,16 @@ export default function DBExplorer() {
 
   const fetchRedisDBList = async () => {
     try {
-      if ((window as any).go?.main?.App?.RedisGetDBList) {
-        const dbs = await (window as any).go.main.App.RedisGetDBList();
-        setRedisDBList(dbs || []);
-      }
+      const dbs = await RedisGetDBList();
+      setRedisDBList(dbs || []);
     } catch (err) {
       console.error('獲取 Redis DB 列表失敗:', err);
     }
   };
 
   const fetchRedisKeysPage = async (db: number, cursor: number, match: string): Promise<{ keys: RedisKeyItem[]; nextCursor: number }> => {
-    if (!(window as any).go?.main?.App?.RedisScanKeys) {
-      return { keys: [], nextCursor: 0 };
-    }
     const filter = normalizeRedisMatch(match);
-    const res = await (window as any).go.main.App.RedisScanKeys(db, cursor, filter, REDIS_SCAN_PAGE);
+    const res = await RedisScanKeys(db, cursor, filter, REDIS_SCAN_PAGE);
     return { keys: res?.keys || [], nextCursor: res?.next_cursor || 0 };
   };
 
@@ -630,10 +625,8 @@ export default function DBExplorer() {
     setIsLoadingKeyDetail(true);
     setKeyDetail(null);
     try {
-      if ((window as any).go?.main?.App?.RedisGetKeyDetail) {
-        const detail = await (window as any).go.main.App.RedisGetKeyDetail(selectedDB, keyName);
-        setKeyDetail(detail);
-      }
+      const detail = await RedisGetKeyDetail(selectedDB, keyName);
+      setKeyDetail(detail);
     } catch (err) {
       console.error('獲取 Key 詳情失敗:', err);
     } finally {

@@ -8,9 +8,9 @@ import {
 import {
   GetDependencyConfig, FetchRemoteDependencies, DownloadDependency,
   ScanServices, GetScanResult, UninstallDependency, OpenDependencyFolder,
-  RemoveStaleDependencyVersion
+  RemoveStaleDependencyVersion, EnablePHPRedisExtension
 } from '../../wailsjs/go/main/App';
-import { EventsOn, BrowserOpenURL } from '../../wailsjs/runtime/runtime';
+import { EventsOn, BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { t, useLanguage } from '../i18n';
 import PhpLifecycleBadge from './PhpLifecycleBadge';
 import { buildPhpLifecycleIndex, toMajorMin } from '../phpLifecycle';
@@ -264,8 +264,8 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
-      } else if ((window as any).runtime?.ClipboardSetText) {
-        await (window as any).runtime.ClipboardSetText(url);
+      } else {
+        await ClipboardSetText(url);
       }
       setCopiedKey(key);
       setTimeout(() => {
@@ -337,9 +337,7 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
 
   const handleEnablePHPRedis = async () => {
     try {
-      if ((window as any).go?.main?.App?.EnablePHPRedisExtension) {
-        await (window as any).go.main.App.EnablePHPRedisExtension();
-      }
+      await EnablePHPRedisExtension();
       await (window as any).customAlert(t("已成功平滑啟用 php.ini 中的 Redis 擴充！若 PHP 已在運行，請重啟 PHP 服務以生效。"));
       setScanResult(await ScanServices());
     } catch (err: any) {

@@ -128,53 +128,52 @@ class LogStore {
   public init() {
     if (this.initialized) return;
 
-    // 檢查 Wails runtime 是否已經就緒，若尚未就緒則延遲 100ms 再次檢查
-    if (!(window as any).runtime) {
+    try {
+      EventsOn('log', (data: any) => {
+        console.log('[logStore] Received log payload:', data);
+        if (!data || !data.category) return;
+        const category = data.category === 'node' ? 'runtime' : data.category;
+        const isValidCategory = ['system', 'caddy', 'mariadb', 'mailpit', 'php', 'redis', 'runtime'].includes(category);
+        
+        if (isValidCategory) {
+          const time = data.time || new Date().toLocaleTimeString();
+          const text = data.message || '';
+          
+          if (category === 'runtime') {
+            const proj = data.projectName;
+            if (proj) {
+              if (!this.logs.runtime[proj]) {
+                this.logs.runtime[proj] = [];
+              }
+              this.logs.runtime[proj].push({ text, time });
+              if (this.logs.runtime[proj].length > this.maxLogLines) {
+                this.logs.runtime[proj].shift();
+              }
+            }
+          } else {
+            const cat = category as keyof Omit<LogData, 'runtime'>;
+            this.logs[cat].push({ text, time });
+            if (this.logs[cat].length > this.maxLogLines) {
+              this.logs[cat].shift();
+            }
+          }
+          
+          this.notify();
+        }
+      });
+    } catch {
+      // Wails runtime 尚未就緒時延遲重試（不依賴 window.runtime 全域物件，以利相容 Wails v3）
       setTimeout(() => this.init(), 100);
       return;
     }
 
     this.initialized = true;
-    console.log('[logStore] window.runtime detected. Binding log listener...');
-    
+
     // 異步載入最大保留行數設定
     this.loadMaxLogLines();
 
     // 異步載入歷史日誌並去重合併
     this.loadHistoryLogs();
-
-    EventsOn('log', (data: any) => {
-      console.log('[logStore] Received log payload:', data);
-      if (!data || !data.category) return;
-      const category = data.category === 'node' ? 'runtime' : data.category;
-      const isValidCategory = ['system', 'caddy', 'mariadb', 'mailpit', 'php', 'redis', 'runtime'].includes(category);
-      
-      if (isValidCategory) {
-        const time = data.time || new Date().toLocaleTimeString();
-        const text = data.message || '';
-        
-        if (category === 'runtime') {
-          const proj = data.projectName;
-          if (proj) {
-            if (!this.logs.runtime[proj]) {
-              this.logs.runtime[proj] = [];
-            }
-            this.logs.runtime[proj].push({ text, time });
-            if (this.logs.runtime[proj].length > this.maxLogLines) {
-              this.logs.runtime[proj].shift();
-            }
-          }
-        } else {
-          const cat = category as keyof Omit<LogData, 'runtime'>;
-          this.logs[cat].push({ text, time });
-          if (this.logs[cat].length > this.maxLogLines) {
-            this.logs[cat].shift();
-          }
-        }
-        
-        this.notify();
-      }
-    });
   }
 
   public subscribe(listener: LogListener) {

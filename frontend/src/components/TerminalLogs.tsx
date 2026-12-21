@@ -195,17 +195,13 @@ export default function TerminalLogs({ onCollapse }: TerminalLogsProps) {
       }
       const sub = activeTab === 'runtime' ? activeRuntimeProject : '';
       try {
-        if ((window as any).go?.main?.App?.GetCategoryLogFilePath) {
-          const info = await GetCategoryLogFilePath(activeTab, sub);
-          if (!cancelled) {
-            setLogFileInfo({
-              path: info?.path || '',
-              name: info?.name || '',
-              exists: !!info?.exists,
-            });
-          }
-        } else {
-          setLogFileInfo(null);
+        const info = await GetCategoryLogFilePath(activeTab, sub);
+        if (!cancelled) {
+          setLogFileInfo({
+            path: info?.path || '',
+            name: info?.name || '',
+            exists: !!info?.exists,
+          });
         }
       } catch (err) {
         console.error('取得日誌檔路徑失敗:', err);

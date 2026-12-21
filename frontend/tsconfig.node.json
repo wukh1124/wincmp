@@ -1,8 +1,13 @@
 {
   "compilerOptions": {
     "composite": true,
+    "target": "ES2022",
+    "lib": [
+      "ES2023"
+    ],
     "module": "ESNext",
-    "moduleResolution": "Node",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true
   },
   "include": [

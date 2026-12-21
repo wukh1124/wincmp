@@ -427,3 +427,79 @@ func TestRemoveStaleDependencyVersion(t *testing.T) {
 		t.Error("mariadb-11.4.14 目錄應被保留")
 	}
 }
+
+func TestResolveRuntimeBaseDir(t *testing.T) {
+	t.Run("WINCMP_DEV_DIR 優先指定隔離目錄", func(t *testing.T) {
+		tmp := t.TempDir()
+		execDir := filepath.Join(tmp, "portable")
+		customDev := filepath.Join(tmp, "custom_dev")
+
+		got := resolveRuntimeBaseDir(execDir, customDev)
+		if got != customDev {
+			t.Fatalf("預期回傳 %q，實際為 %q", customDev, got)
+		}
+		if info, err := os.Stat(customDev); err != nil || !info.IsDir() {
+			t.Fatalf("預期自動建立隔離目錄 %q", customDev)
+		}
+	})
+
+	t.Run("build/bin 搭配 wails.json (v2) 自動隔離至 build/dev", func(t *testing.T) {
+		root := t.TempDir()
+		execDir := filepath.Join(root, "build", "bin")
+		if err := os.MkdirAll(execDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "wails.json"), []byte("{}"), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		want := filepath.Join(root, "build", "dev")
+		if got := resolveRuntimeBaseDir(execDir, ""); got != want {
+			t.Fatalf("預期回傳 %q，實際為 %q", want, got)
+		}
+	})
+
+	t.Run("build/bin 搭配 build/config.yml (v3) 自動隔離至 build/dev", func(t *testing.T) {
+		root := t.TempDir()
+		execDir := filepath.Join(root, "build", "bin")
+		if err := os.MkdirAll(execDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "build", "config.yml"), []byte("name: WinCMP\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		want := filepath.Join(root, "build", "dev")
+		if got := resolveRuntimeBaseDir(execDir, ""); got != want {
+			t.Fatalf("預期回傳 %q，實際為 %q", want, got)
+		}
+	})
+
+	t.Run("build/bin 搭配 go.mod 自動隔離至 build/dev", func(t *testing.T) {
+		root := t.TempDir()
+		execDir := filepath.Join(root, "build", "bin")
+		if err := os.MkdirAll(execDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module wincmp\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		want := filepath.Join(root, "build", "dev")
+		if got := resolveRuntimeBaseDir(execDir, ""); got != want {
+			t.Fatalf("預期回傳 %q，實際為 %q", want, got)
+		}
+	})
+
+	t.Run("一般使用者目錄即使命名為 build/bin 但無專案標記時不誤判", func(t *testing.T) {
+		root := t.TempDir()
+		execDir := filepath.Join(root, "build", "bin")
+		if err := os.MkdirAll(execDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := resolveRuntimeBaseDir(execDir, ""); got != execDir {
+			t.Fatalf("預期維持 %q，實際為 %q", execDir, got)
+		}
+	})
+}

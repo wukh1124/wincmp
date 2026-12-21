@@ -80,6 +80,55 @@ func NewApp() *App {
 	}
 }
 
+// resolveRuntimeBaseDir 解析執行期工作目錄：
+// 1. 若透過 WINCMP_DEV_DIR 顯式指定，優先採用該目錄（相容 Wails v2/v3 各類 dev 啟動方式）；
+// 2. 若執行檔位於專案根目錄下的 build/bin，且根目錄存在專案標記檔（go.mod / wails.json / wails.yaml / build/config.yml），
+//    自動隔離至 build/dev，避免編譯清理或測試資料污染源碼樹。
+func resolveRuntimeBaseDir(execDir string, devDirEnv string) string {
+	if trimmed := strings.TrimSpace(devDirEnv); trimmed != "" {
+		target := filepath.Clean(trimmed)
+		if !filepath.IsAbs(target) {
+			if abs, err := filepath.Abs(target); err == nil {
+				target = abs
+			}
+		}
+		_ = os.MkdirAll(target, 0755)
+		return target
+	}
+
+	cleanedExecDir := filepath.Clean(execDir)
+	binDirName := filepath.Base(cleanedExecDir)
+	buildDir := filepath.Dir(cleanedExecDir)
+	buildDirName := filepath.Base(buildDir)
+	projectRoot := filepath.Dir(buildDir)
+
+	if strings.EqualFold(binDirName, "bin") && strings.EqualFold(buildDirName, "build") {
+		if hasWinCMPProjectMarker(projectRoot) {
+			devDir := filepath.Join(projectRoot, "build", "dev")
+			_ = os.MkdirAll(devDir, 0755)
+			return devDir
+		}
+	}
+
+	return cleanedExecDir
+}
+
+// hasWinCMPProjectMarker 檢查目錄是否為 WinCMP 原始碼專案根目錄（同時相容 Wails v2 與 v3 配置）
+func hasWinCMPProjectMarker(projectRoot string) bool {
+	markers := []string{
+		filepath.Join(projectRoot, "wails.json"),
+		filepath.Join(projectRoot, "wails.yaml"),
+		filepath.Join(projectRoot, "build", "config.yml"),
+		filepath.Join(projectRoot, "go.mod"),
+	}
+	for _, marker := range markers {
+		if info, err := os.Stat(marker); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 
 // startup 在應用程式啟動時由 Wails 自動呼叫，保存 context 並初始化後端模組
 func (a *App) startup(ctx context.Context) {
@@ -93,19 +142,9 @@ func (a *App) startup(ctx context.Context) {
 		a.baseDir = filepath.Dir(execPath)
 	}
 
-	// 若在開發除錯模式 (wails dev 編譯於 build/bin)，將執行目錄隔離至 build/dev，
-	// 避免 wails build -clean 清空已下載的依賴與測試配置，同時徹底隔離專案源碼根目錄。
-	binDirName := filepath.Base(a.baseDir)
-	buildDirName := filepath.Base(filepath.Dir(a.baseDir))
-	projectRoot := filepath.Dir(filepath.Dir(a.baseDir))
-	if strings.EqualFold(binDirName, "bin") && strings.EqualFold(buildDirName, "build") {
-		wailsJSON := filepath.Join(projectRoot, "wails.json")
-		if _, statErr := os.Stat(wailsJSON); statErr == nil {
-			devDir := filepath.Join(projectRoot, "build", "dev")
-			_ = os.MkdirAll(devDir, 0755)
-			a.baseDir = devDir
-		}
-	}
+	// 若在開發除錯模式（或透過 WINCMP_DEV_DIR 顯式指定），將執行目錄隔離至 build/dev，
+	// 避免編譯清理清空已下載的依賴與測試配置，同時徹底隔離專案源碼根目錄。
+	a.baseDir = resolveRuntimeBaseDir(a.baseDir, os.Getenv("WINCMP_DEV_DIR"))
 
 	// 啟動時清理殘留的舊版本檔案及臨時目錄
 	updater.CleanupOldVersion(a.baseDir)
