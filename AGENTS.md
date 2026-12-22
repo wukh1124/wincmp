@@ -7,7 +7,7 @@
 ## 1. 核心開發約束與指令
 
 * **版本號規範**：發布或編譯版本動態讀取 `VERSION` 檔，**禁止寫死版號**。
-  * 範例：`$ver = (Get-Content VERSION).Trim(); wails build -clean -ldflags "-s -w -X main.AppVersion=v$ver"`
+  * 範例：`task run-build` 或 `node scripts/build-wails.js`（自動注入 `VERSION`、`wails3 generate syso` 與 `CGO_ENABLED=0` 編譯）
 * **測試驗證**：代碼變更後務必執行測試：`go test ./...`（或指定套件如 `go test ./internal/process`）。
 * **清理原則**：**嚴禁**提交編譯產物與暫存檔（`*.exe`、`frontend/dist/`、`*.log` 等）。
 * **腳本技術棧規範**：
@@ -42,16 +42,19 @@ wincmp/
 
 ### 3.1 事件推送與致命禁令
 
-* **單向推送**：Go 端呼叫 `runtime.EventsEmit(a.ctx, eventName, data)`。
-* **前端監聽**：**必須**使用 `EventsOn` 回傳的 `unsubscribe` 進行註銷。
+* **單向推送**：Go 端呼叫 `a.emitEvent(eventName, data)`（封裝 Wails v3 `a.wailsApp.Event.Emit`）。
+* **前端監聽**：**必須**使用 `@wailsio/runtime` 的 `Events.On` 回傳的 `unsubscribe` 進行註銷，並自 `ev.data` 讀取 payload。
   ```tsx
   useEffect(() => {
-    const unsubscribe = EventsOn("resource_usage", (data) => { /* 處理資料 */ });
+    const unsubscribe = Events.On("resource_usage", (ev) => {
+      const data = ev?.data;
+      /* 處理資料 */
+    });
     return () => unsubscribe();
   }, []);
   ```
-* **【致命規範】全面禁用全域 `EventsOff(eventName)`**：
-  Wails v2 的 `EventsOff` 會註銷該事件名下**所有**監聽器（例如誤傷全域 `logStore`），造成日誌與監控永久失效。
+* **【致命規範】全面禁用全域 `Events.Off(eventName)`**：
+  Wails 的全域 `Events.Off` 會註銷該事件名下**所有**監聽器（例如誤傷全域 `logStore`），造成日誌與監控永久失效。
 
 ### 3.2 彈出視窗規範
 
@@ -130,7 +133,7 @@ wincmp/
 
 每次完成代碼變更交付前，請確認：
 - [ ] 無新產生之編譯產物或垃圾檔（`*.exe`, `dist/`, 臨時日誌）留存於 git 暫存區。
-- [ ] 未使用全域 `EventsOff`；前端事件監聽已正確調用 `unsubscribe`。
+- [ ] 未使用全域 `Events.Off`；前端事件監聽已正確調用 `unsubscribe`。
 - [ ] 未使用原生 `alert()` / `confirm()`；彈窗皆走 `customAlert` / `customConfirm`。
 - [ ] 新增字串皆透過 i18n 機制，繁中為 Key 且英譯已補齊；無新增 Emoji。
 - [ ] 未更動系統全域 PATH，路徑正斜線轉換正確。

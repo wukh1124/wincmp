@@ -48,12 +48,11 @@ Agent 會做：對照上一 tag 寫 release notes / audit、更新 `VERSION`、�
    go run scripts/check_deps.go --check
    ```
 
-6. **截圖**（需本機 `wails dev` 已啟動）
+6. **截圖**（內建自動啟動 Wails v3 `-tags server` 唯讀模式，不改寫 `conf/wincmp.json`）
    ```powershell
-   # 終端機 A
-   wails dev
-   # 終端機 B（專案根目錄）
-   powershell -ExecutionPolicy Bypass -File .\scripts\capture_release_screenshots.ps1
+   task capture
+   # 或直接執行（可加 --sync-website 同步至官網目錄）
+   node scripts/capture.js
    ```
    腳本以 **git tag** 找上一版，把舊圖備份到 `screenshot/backup/v{發布前舊版}/`，再產出 dark/sketch 各 8 張。
 
@@ -203,7 +202,7 @@ Checkout
 |------|------|
 | 內容唯一來源 | 只改 `release_note/vX.Y.Z/release_notes*.md`，不要另寫 CHANGELOG |
 | 依賴校驗 | CI 必過 `check_deps --check`；缺 sha256 / cacert 過期會擋整個 release |
-| 截圖 | 必須本機 `wails dev` + capture script；CI 不會自動擷圖 |
+| 截圖 | 使用 `task capture` / `node scripts/capture.js`（Wails v3 server 唯讀模式）；CI 不會自動擷圖 |
 | 備份目錄 | `screenshot/backup/` 已 gitignore，不需 commit |
 | 二進位 | 禁止 commit exe/zip；產物在 `wincmp-release-only/`（倉庫外） |
 | push / tag | 僅人工執行；Agent 只產指令與檔案 |
@@ -231,7 +230,7 @@ git push origin main
 ### 7.2 Release 建立了但 assets 缺 zip/exe
 
 - 看 job log：`Run Release Script` / `Create GitHub Release`
-- 常見：`scripts/release.js` 找不到 wails、7-Zip、`build/bin/wincmp.exe`
+- 常見：`scripts/release.js` 找不到 `wails3`、7-Zip、`build/bin/WinCMP.exe`
 - 修好後 re-run workflow，讓 action 重新上傳 assets
 
 ### 7.3 官網版本號 / changelog 沒更新
@@ -263,8 +262,8 @@ git push origin main
 
 | 訊息 | 處理 |
 |------|------|
-| 找不到 VERSION / 無法定位專案根目錄 | 在專案根目錄執行 `.\scripts\capture_release_screenshots.ps1` |
-| Wails dev server is not reachable | 另開終端機先 `wails dev`，再重跑腳本 |
+| 找不到 VERSION / 無法定位專案根目錄 | 在專案根目錄執行 `node scripts/capture.js` |
+| 無法連線至 Wails v3 server | 確認 34115 埠口未被佔用，或改用 `--url http://localhost:<port>` |
 | Playwright 失敗 | `cd frontend` 後 `npx playwright install chromium` |
 
 ### 7.7 打錯 tag / 要撤回
@@ -304,7 +303,7 @@ GitHub 上若已建立錯誤 Release，到 Releases 頁刪除該 Release 再重�
 功能完成
 → 通知 Agent 走 wincmp-release skill
 → 審核 release notes + git diff
-→ wails dev + 截圖腳本
+→ task capture (node scripts/capture.js)
 → task release (scripts/release.js) / validator
 → 人工 git commit（發行分支）
 → rebase feature 到 main + ff-only（禁止 merge commit）

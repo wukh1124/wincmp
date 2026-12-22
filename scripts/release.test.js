@@ -20,6 +20,11 @@ const {
   validateReleaseNotes,
 } = require('./release.js');
 
+const {
+  parseArgs: parseBuildArgs,
+  renderVersionTemplate,
+} = require('./build-wails.js');
+
 /** 建立含合法 MZ 標頭的假 Windows 執行檔內容。 */
 function makeFakePEBuffer(label = 'wincmp-test') {
   const buf = Buffer.alloc(128, 0);
@@ -260,4 +265,26 @@ test('runRelease 在未安裝 7-Zip 時可安全 Fallback 至 PowerShell Compres
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('build-wails.js renderVersionTemplate 展開 {{VERSION}} 並攔截未解析佔位符', () => {
+  const rendered = renderVersionTemplate('{"file_version":"{{VERSION}}","v":"{{VERSION}}.0"}', '2.2.0');
+  assert.equal(rendered, '{"file_version":"2.2.0","v":"2.2.0.0"}');
+
+  assert.throws(() => renderVersionTemplate('{{.Info.ProductVersion}}', '2.2.0'), /Unresolved template placeholder/);
+  assert.throws(() => renderVersionTemplate('{{VERSION}}', 'invalid'), /Invalid version/);
+});
+
+test('build-wails.js parseArgs 驗證互斥與合法旗標', () => {
+  assert.deepEqual(parseBuildArgs(['--server', '--skip-bindings', '-o', 'build/bin/WinCMP-server.exe']), {
+    dev: false,
+    server: true,
+    skipFrontend: false,
+    skipBindings: true,
+    output: 'build/bin/WinCMP-server.exe',
+    arch: 'amd64',
+    help: false,
+  });
+  assert.throws(() => parseBuildArgs(['--dev', '--server']), /cannot be combined/);
+  assert.throws(() => parseBuildArgs(['--arch', '386']), /Unsupported --arch/);
 });

@@ -1,15 +1,17 @@
 {
-	"fixed": {
-		"file_version": "{{.Info.ProductVersion}}"
-	},
-	"info": {
-		"0000": {
-			"ProductVersion": "{{.Info.ProductVersion}}",
-			"CompanyName": "{{.Info.CompanyName}}",
-			"FileDescription": "{{.Info.ProductName}}",
-			"LegalCopyright": "{{.Info.Copyright}}",
-			"ProductName": "{{.Info.ProductName}}",
-			"Comments": "{{.Info.Comments}}"
-		}
-	}
+  "fixed": {
+    "file_version": "{{VERSION}}",
+    "product_version": "{{VERSION}}"
+  },
+  "info": {
+    "0409": {
+      "ProductVersion": "{{VERSION}}",
+      "FileVersion": "{{VERSION}}",
+      "CompanyName": "WinCMP",
+      "FileDescription": "WinCMP Control Panel",
+      "LegalCopyright": "Copyright (c) WinCMP Contributors",
+      "ProductName": "WinCMP",
+      "Comments": "Portable local development control panel for Windows"
+    }
+  }
 }

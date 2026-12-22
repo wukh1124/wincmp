@@ -51,7 +51,7 @@ WinCMP 是一個獨立的開源開發環境管理工具。軟體、網站與文�
 
 WinCMP includes or links with the following Go packages under permissive open-source licenses:
 
-- **Wails v2** (`github.com/wailsapp/wails/v2`) - MIT License  
+- **Wails v3** (`github.com/wailsapp/wails/v3`) - MIT License  
   Copyright (c) Lea Anthony and Wails contributors
 - **golang.org/x/sys** (`golang.org/x/sys`) - BSD-3-Clause License  
   Copyright (c) The Go Authors
@@ -68,6 +68,8 @@ WinCMP includes or links with the following Go packages under permissive open-so
 
 The WinCMP frontend interface includes the following npm libraries:
 
+- **Wails v3 Runtime** (`@wailsio/runtime`) - MIT License  
+  Copyright (c) Lea Anthony and Wails contributors
 - **React / React-DOM** (`react`, `react-dom`) - MIT License  
   Copyright (c) Meta Platforms, Inc. and affiliates.
 - **Lucide React** (`lucide-react`) - ISC License  

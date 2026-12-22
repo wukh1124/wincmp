@@ -1,11 +1,11 @@
 ---
 name: wincmp-release
-description: Release management, release_note validation, and release workflow automation for WinCMP (Wails v2 Windows App). Use when releasing new versions, bumping VERSION, drafting dual-language release notes, capturing screenshots, auditing release commits, running pre-flight verification, or executing automated packaging.
+description: Release management, release_note validation, and release workflow automation for WinCMP (Wails v3 Windows App). Use when releasing new versions, bumping VERSION, drafting dual-language release notes, capturing screenshots, auditing release commits, running pre-flight verification, or executing automated packaging.
 ---
 
 # WinCMP Release Manager: 桌面應用版本發布管理規範
 
-本 Skill 專為 **WinCMP** (Wails v2 + Go + React / TypeScript) 桌面應用程式設計。
+本 Skill 專為 **WinCMP** (Wails v3 + Go + React / TypeScript) 桌面應用程式設計。
 
 > **唯一內容來源**：對外更新說明以 `release_note/vX.Y.Z/release_notes.md` 與 `release_notes_zh.md` 為準。
 > 根目錄不再維護 `CHANGELOG.md` / `CHANGELOG_zh.md`（歷史內容已歸檔於 `release_note/archives/`）。
@@ -17,7 +17,7 @@ description: Release management, release_note validation, and release workflow a
 
 ### 0.1 版本號流轉核心
 版本號以專案根目錄 `VERSION`（格式 `x.y.z`）為單一信任來源：
-- **Wails 編譯**：`-ldflags "-X main.AppVersion=v$Version"`
+- **Wails v3 編譯**：`scripts/build-wails.js` 讀取 `VERSION` 動態展開 `.syso` 並以 `-ldflags "-s -w -H windowsgui -X main.AppVersion=v$Version"` 編譯
 - **前端顯示**：React 透過 `GetAppVersion()`
 - **App 更新檢查**：`internal/updater` 直接打 GitHub `releases/latest`
 - **官網 release.json**：`scripts/generate-release-json.js` 讀 **VERSION** + `release_note/vX.Y.Z/release_notes*.md`（日期自 notes 擷取；fallback git tag）
@@ -32,17 +32,17 @@ description: Release management, release_note validation, and release workflow a
    （含發布日期行）並完成 audit_commits.md 內部稽核底稿
 2. 更新 VERSION → 執行 pre-flight validator
    （validator 檢查 notes 日期行；不再檢查/寫入 release_info.json）
-3. 本機啟動 wails dev（http://localhost:34115）
-4. 執行 node scripts/capture.js
+3. 執行 `node scripts/capture.js`（或 `task capture`）
+   - 自動以 Wails v3 `-tags server` 唯讀模式啟動並於結束後清理
    - 以 git tag「發布前舊版」自動備份 screenshot/{dark,sketch} → screenshot/backup/v{prev}/
    - 重新擷取 16 張官網截圖（可選附加 `--sync-website` 直接同步至 website/）
-5. 執行 `node scripts/release.js`（或 `task release` 建置；校驗 notes 已存在與日期行並產生 `checksums.txt`）
-6. Git 發行（由開發者審核執行，見 §7）：
+4. 執行 `node scripts/release.js`（或 `task release` 建置；校驗 notes 已存在與日期行並產生 `checksums.txt`）
+5. Git 發行（由開發者審核執行，見 §7）：
    - 在發行分支 commit（VERSION + release_note 等）
    - **線性進入 main**（rebase 後 fast-forward；禁止 merge commit）
    - 在 main 上 `git tag -a vX.Y.Z`
    - 先 `push origin main`，再 `push origin vX.Y.Z`
-7. GitHub Actions：
+6. GitHub Actions：
    - Build and Release：check_deps → build exe/zip → 建立 GitHub Release
      （CI 讀 VERSION）
    - Deploy Website：generate-release-json（讀 VERSION + notes 日期行）+ 複製 screenshot 至 gh-pages
@@ -164,7 +164,7 @@ wincmp/
 - [ ] 2. `node .agents/skills/wincmp-release/scripts/validate_release.js` 通過
 - [ ] 3. `cd frontend && npm run build` 通過
 - [ ] 4. `go test ./...` 通過
-- [ ] 5. `wails dev` 已啟動且 `scripts/capture_release_screenshots.ps1` 完成
+- [ ] 5. `task capture`（`node scripts/capture.js`）完成且無改寫本機設定檔
 - [ ] 6. `task release`（或 `node scripts/release.js`）成功生成 Release 壓縮包
 ```
 
@@ -200,7 +200,9 @@ go test ./...
 ## 5. 截圖自動化（Release 必做）
 
 ```bash
-# 前置：另一個終端機已執行 wails dev；請在專案根目錄執行
+# 在專案根目錄執行（內建自動啟動 Wails v3 server 唯讀模式，不需另開終端）
+task capture
+# 或直接執行：
 node scripts/capture.js
 
 # 若希望截圖後直接自動同步至官網資料夾：
@@ -210,9 +212,9 @@ node scripts/capture.js --sync-website
 腳本行為：
 1. 讀取 `VERSION` 目標版
 2. 從 **git tag** 取得**發布前舊版**版號（自動備份至 `screenshot/backup/v{舊版}/`）
-3. 確認 `http://localhost:34115` 可連線（若未開啟會提示啟動 `wails dev`）
+3. 自動編譯並以 `--capture-readonly` 啟動暫時性 `WinCMP-server.exe` 等待 `/health` 就緒（若已有執行中的 server 則直接連線）
 4. 自動檢查並按需安裝 Playwright Chromium
-5. 執行 16 張多主題（carbon/sketch）頁面自動化擷圖
+5. 執行 16 張多主題（carbon/sketch）頁面自動化擷圖，結束後自動停止並清理暫存伺服器
 6. （可選）附加 `--sync-website` 時，自動同步圖檔與 `release.json` 至 `website/` 目錄
 
 `screenshot/backup/` 已在 `.gitignore`，不會進倉庫；目前使用的 `screenshot/{dark,sketch}/` 需隨發布流程提交，官網部署時會複製到 `website/screenshot/`。
@@ -237,7 +239,7 @@ node scripts/release.js
 ```
 
 此腳本將自動完成：
-1. `wails build -clean -ldflags "-s -w -X main.AppVersion=v$Version"`
+1. `scripts/build-wails.js` 執行 bindings 生成、前端編譯、`.syso` 展開嵌入與 `CGO_ENABLED=0 go build -tags production`
 2. 組裝 `../wincmp-release-only/wincmp_v$Version/`
 3. 清理 `.gitkeep` / `.example` / 日誌
 4. 產生 `wincmp-v$Version-win-x64.zip` 與獨立 `WinCMP_v$Version.exe`

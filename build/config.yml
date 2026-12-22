@@ -1,0 +1,48 @@
+# Wails v3 開發模式設定（供 `wails3 dev` / `task run-dev` 使用）
+# 版本號由根目錄 VERSION 動態注入（見 scripts/build-wails.js），不寫死於此檔。
+version: '3'
+
+info:
+  companyName: "WinCMP"
+  productName: "WinCMP"
+  productIdentifier: "com.wincmp.app"
+  description: "Portable local development control panel for Windows"
+  copyright: "Copyright (c) WinCMP Contributors"
+  comments: "Windows + Caddy + MariaDB + PHP local development control panel"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+      - data
+      - logs
+      - www
+      - build/bin
+      - build/dev
+      - screenshot
+      - website
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    - cmd: node scripts/build-wails.js --dev --skip-frontend -o build/bin/WinCMP-dev.exe
+      type: blocking
+    - cmd: npm --prefix frontend run dev
+      type: background
+      readiness:
+        tcp: "localhost:9245"
+        timeout: "60s"
+    - cmd: build/bin/WinCMP-dev.exe
+      type: primary
+      exit_policy: shutdown

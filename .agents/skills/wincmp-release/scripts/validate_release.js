@@ -2,11 +2,11 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 
-// 自動向上尋找專案根目錄 (以包含 VERSION 或 wails.json 為基準)
+// 自動向上尋找專案根目錄 (以包含 VERSION 與 go.mod 為基準)
 let currentDir = __dirname;
 let projectRoot = currentDir;
 for (let i = 0; i < 6; i++) {
-  if (fs.existsSync(path.join(currentDir, 'VERSION')) && fs.existsSync(path.join(currentDir, 'wails.json'))) {
+  if (fs.existsSync(path.join(currentDir, 'VERSION')) && fs.existsSync(path.join(currentDir, 'go.mod'))) {
     projectRoot = currentDir;
     break;
   }

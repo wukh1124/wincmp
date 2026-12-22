@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { runBuild: runWails3Build } = require('./build-wails.js');
 
 const DEFAULT_PROJECT_ROOT = path.resolve(__dirname, '..');
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/;
@@ -89,7 +90,7 @@ function printUsage() {
     'Usage: node scripts/release.js [options]',
     '',
     'Options:',
-    '  --skip-build          Skip `wails build` and reuse existing build/bin/wincmp.exe',
+    '  --skip-build          Skip Wails v3 build and reuse existing build/bin/WinCMP.exe',
     '  --skip-website-sync   Skip local scripts/sync-website.js execution',
     '  --output-dir <path>   Override output parent directory (default: ../wincmp-release-only)',
     '  -h, --help            Show this help message',
@@ -252,8 +253,8 @@ function repairMediumIntegrityLevel(targetPath, isDir) {
 /** 尋找建置完成的 Wails 執行檔。 */
 function resolveBuiltExe(projectRoot) {
   const candidates = [
-    path.join(projectRoot, 'build', 'bin', 'wincmp.exe'),
     path.join(projectRoot, 'build', 'bin', 'WinCMP.exe'),
+    path.join(projectRoot, 'build', 'bin', 'wincmp.exe'),
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
@@ -263,37 +264,23 @@ function resolveBuiltExe(projectRoot) {
   throw new Error(`Could not find built executable at ${candidates[0]}`);
 }
 
-/** 執行 Wails 發行版編譯。 */
+/** 執行 Wails v3 發行版編譯（透過 scripts/build-wails.js 統一流程）。 */
 function buildWailsRelease(projectRoot, version, env = process.env) {
   if (!env.GITHUB_ACTIONS && isWinCMPRunningOnWindows()) {
     throw new Error('WinCMP.exe is currently running. Please close WinCMP before building a release.');
   }
 
+  console.log(`    -> Building Wails v3 release binary (v${version}) via scripts/build-wails.js...`);
   try {
-    execFileSync('wails', ['version'], { cwd: projectRoot, stdio: 'ignore' });
-  } catch {
-    throw new Error(
-      "Wails CLI not found! Please install it using 'go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0'."
-    );
-  }
-
-  const ldflags = `-s -w -X main.AppVersion=v${version}`;
-  console.log(`    -> Running 'wails build -clean -ldflags "${ldflags}" -o wincmp.exe'...`);
-  try {
-    execFileSync('wails', ['build', '-clean', '-ldflags', ldflags, '-o', 'wincmp.exe'], {
-      cwd: projectRoot,
-      stdio: 'inherit',
+    const builtExe = runWails3Build({
+      projectRoot,
+      output: path.join('build', 'bin', 'WinCMP.exe'),
     });
+    console.log('    -> Wails v3 build succeeded!');
+    return builtExe;
   } catch (err) {
-    throw new Error(`Wails compilation failed: ${err.message}`);
+    throw new Error(`Wails v3 compilation failed: ${err.message}`);
   }
-
-  const buildBinDir = path.join(projectRoot, 'build', 'bin');
-  const builtExe = resolveBuiltExe(projectRoot);
-  repairMediumIntegrityLevel(buildBinDir, true);
-  repairMediumIntegrityLevel(builtExe, false);
-  console.log('    -> Wails build succeeded!');
-  return builtExe;
 }
 
 /** 依序尋找 7-Zip：常見安裝路徑優先，其次 PATH。 */

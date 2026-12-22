@@ -1,7 +1,7 @@
 # WinCMP
 
 ![Go Version](https://img.shields.io/badge/Go-1.27.5+-00ADD8?style=for-the-badge&logo=go)
-![Wails Version](https://img.shields.io/badge/Wails-v2.17.0-red?style=for-the-badge&logo=wails)
+![Wails Version](https://img.shields.io/badge/Wails-v3.1.0-red?style=for-the-badge&logo=wails)
 ![React Version](https://img.shields.io/badge/React-v18-blue?style=for-the-badge&logo=react)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows)
 ![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)
@@ -9,7 +9,7 @@
 **WinCMP** 是專為 Windows 設計的可攜式本地開發控制面板。
 名稱來自 **Win**dows + **C**addy + **M**ariaDB + **P**HP。
 
-受 XAMPP、Laragon 啟發，但更輕：免安裝、不污染系統 PATH，核心服務可在一般用戶權限下執行（Hosts 同步為選用，需 UAC）。以 Go + Wails v2 與 React 18 打造。
+受 XAMPP、Laragon 啟發，但更輕：免安裝、不污染系統 PATH，核心服務可在一般用戶權限下執行（Hosts 同步為選用，需 UAC）。以 Go + Wails v3 與 React 18 打造。
 
 **下載：** [GitHub Releases](https://github.com/wukh1124/wincmp/releases/latest)
 
@@ -81,9 +81,8 @@ PHP 7.3 → `37300+`；PHP 8.2 → `38200+`；PHP 8.5 → `38500+`。每版預�
 ### 環境需求
 
 - Go 1.27.5+（`go.mod` 宣告的最低版本；更舊版本含未修補的標準庫 CVE）
-- [Wails v2.17.0](https://wails.io/docs/gettingstarted/installation/)（CLI 版本需與 `go.mod` 一致，用 `task doctor` 檢查）
-- MinGW-w64（WinLibs），可執行 `gcc -v`
-- Node.js 18+
+- [Wails v3.1.0](https://v3.wails.io/)（`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`，用 `task doctor` 檢查；Windows 建置免 CGO/MinGW）
+- Node.js 22+
 
 ### 指令
 
@@ -95,11 +94,13 @@ PHP 7.3 → `37300+`；PHP 8.2 → `38200+`；PHP 8.5 → `38500+`。每版預�
 go install github.com/go-task/task/v3/cmd/task@latest
 task --list      # 列出所有任務
 task doctor      # 檢查 Go / Wails / WebView2 版本
-task run-build   # 正式建置：前端（npm run build）+ Go，讀取 VERSION
+task run-build   # 正式建置：bindings + 前端 + .syso + Go（CGO_ENABLED=0），讀取 VERSION
 task build-frontend  # 只建前端：tsc + vite build -> frontend/dist
-task build-backend   # 只建 Go：沿用現有 frontend/dist（wails build -s）
-task run-dev     # 開發模式
-task check       # 前端型別 + Go 檢查與測試
+task build-backend   # 只建 Go：沿用現有 frontend/dist
+task build-server    # 建置 Wails v3 headless server 模式（供自動化截圖）
+task run-dev     # 開發模式（wails3 dev）
+task capture     # 自動化截圖（16 張雙主題截圖）
+task check       # 前端型別 + Go 檢查與測試 + 發行腳本測試
 task test        # 只跑 Go 單元測試（go test ./...）
 task clean       # 清理產物
 task run-zip     # 打包純源碼 7z
@@ -110,16 +111,16 @@ task release     # 自動化發行打包（編譯並產出 zip、獨立 exe 與 
 
 ```bash
 # 啟動本機開發熱重載
-wails dev
+task run-dev
+# 或直接執行：
+wails3 dev -config build/config.yml
 
-# 建置發行檔（清理並優化）
+# 建置發行檔（動態讀取 VERSION、嵌入圖示/manifest/版本屬性、CGO_ENABLED=0）
 go mod tidy
 cd frontend && npm install && cd ..
-wails build -clean -ldflags "-s -w"
-
-# 帶有版本號建置（動態讀取 VERSION 檔案）
-# PowerShell:
-$ver = (Get-Content VERSION).Trim(); wails build -clean -ldflags "-s -w -X main.AppVersion=v$ver"
+task run-build
+# 或直接以 Node.js 執行：
+node scripts/build-wails.js
 
 # 自動化發布打包（於 ../wincmp-release-only/ 產生 zip、獨立 exe 與 checksums.txt）
 task release
@@ -130,7 +131,9 @@ node scripts/release.js
 #### 2. 自動化截圖 (Playwright)
 
 ```bash
-# 執行截圖並自動備份上一版舊圖（需先在另一視窗執行 `wails dev`）
+# 執行截圖並自動備份上一版舊圖（自動以 Wails v3 server 唯讀模式啟動，不需另開終端）
+task capture
+# 或直接執行：
 node scripts/capture.js
 
 # 截圖並直接同步至官網目錄
@@ -170,7 +173,7 @@ node scripts/generate-release-json.js
 
 ## Credits
 
-- [Go](https://go.dev/)、[Wails v2](https://wails.io/)、[React 18](https://react.dev/)
+- [Go](https://go.dev/)、[Wails v3](https://v3.wails.io/)、[React 18](https://react.dev/)
 - [Windows ConPTY](https://learn.microsoft.com/windows/console/pseudoconsole)、[xterm.js](https://xtermjs.org/)
 - 管理的服務：Caddy、MariaDB、PHP、Mailpit、Redis
 - 主題靈感：[Open Design](https://github.com/nexu-io/open-design)

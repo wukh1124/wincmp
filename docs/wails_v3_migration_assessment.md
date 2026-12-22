@@ -279,6 +279,8 @@ Wails v3 內建了 `SingleInstance`、`SystemTray`、`Updater`，但對照 WinCM
 
 ### Phase 2：正式遷移與回歸測試（建議 2027-02 ~ 2027-03，約 2–3 天）
 
+> 程式、建置管線、CI、自動化截圖與文檔已於 `spike/wails-v3` 分支完成落地並通過全部自動化檢查；下節 §6.2 標記 `[ ]` 之項目待實機桌面啟動人工回歸確認。
+
 目標於 **2027-03 底前發布正式版本**（保留至少 1 個月緩衝期應對使用者回饋，早於 2027-04-26 v2 Bug 修復截止日）：
 
 1. **Go 端切換**：更新 `go.mod` 至鎖定版本之 `github.com/wailsapp/wails/v3`，改寫 `main.go`, `app.go`, `bridge.go`, `composer_bridge.go`, `downloader_bridge.go`, `tray.go`（首版暫保留 `fyne.io/systray`，僅替換 `Show`/`Quit` 呼叫與 `SingleInstance` 喚回函式）。
@@ -321,12 +323,12 @@ Wails v3 內建了 `SingleInstance`、`SystemTray`、`Updater`，但對照 WinCM
 - [ ] DBExplorer 內的 MariaDB 與 Redis 瀏覽器皆可正常連線、查詢與瀏覽鍵值。
 
 **建置、安全與發布管線**
-- [ ] `task check`（`tsc --noEmit` + `go vet ./...` + `go test -count=1 ./...`）全部零錯誤。
-- [ ] `govulncheck ./...` 與前端 `npm audit` 通過無高風險漏洞。
-- [ ] `task run-build` 產出的 `build/bin/WinCMP.exe` 完整性等級為 Medium IL、版本號與 `VERSION` 一致、圖示與檔案屬性正確。
-- [ ] 開發模式（`task run-dev`）資料仍隔離於 `build/dev/`，不污染專案根目錄。
-- [ ] 自動化截圖腳本（`node scripts/capture.js`）可完整產出雙主題截圖且無改寫本機 `conf/wincmp.json`。
-- [ ] GitHub Actions `release.yml` 鎖定 `wails3` 精確版號並成功產出 `.zip`、獨立 `.exe` 與 `checksums.txt`。
+- [x] `task check`（`tsc --noEmit` + `go vet ./...` + `go test -count=1 ./...` + `node --test scripts/release.test.js`）全部零錯誤。
+- [x] `govulncheck ./...`（已同步升級 `filippo.io/edwards25519@v1.1.1`，symbol 與 package 皆 0 漏洞）與前端 `npm audit`（0 漏洞）通過。
+- [x] `task run-build` 產出的 `build/bin/WinCMP.exe` 完整性等級為 Medium IL、版本號與 `VERSION` 一致、圖示與檔案屬性正確（無殘留 `.syso`）。
+- [ ] 開發模式（`task run-dev`）資料仍隔離於 `build/dev/`，不污染專案根目錄（單元測試已覆蓋路徑解析，待實機啟動 `task run-dev` 確認熱重載體驗）。
+- [x] 自動化截圖腳本（`node scripts/capture.js`）可完整產出雙主題 16 張截圖且實測 `build/dev/conf/wincmp.json` SHA-256 零變動。
+- [ ] GitHub Actions `release.yml` 鎖定 `wails3@v3.1.0` 並成功產出 `.zip`、獨立 `.exe` 與 `checksums.txt`（YAML 與 `scripts/release.js` 已更新，待實際觸發 CI 驗證）。
 
 ---
 

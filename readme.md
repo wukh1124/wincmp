@@ -1,7 +1,7 @@
 # WinCMP
 
 ![Go Version](https://img.shields.io/badge/Go-1.27.5+-00ADD8?style=for-the-badge&logo=go)
-![Wails Version](https://img.shields.io/badge/Wails-v2.17.0-red?style=for-the-badge&logo=wails)
+![Wails Version](https://img.shields.io/badge/Wails-v3.1.0-red?style=for-the-badge&logo=wails)
 ![React Version](https://img.shields.io/badge/React-v18-blue?style=for-the-badge&logo=react)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows)
 ![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)
@@ -9,7 +9,7 @@
 **WinCMP** is a portable local development control panel for Windows.
 The name stands for **Win**dows + **C**addy + **M**ariaDB + **P**HP.
 
-Inspired by XAMPP and Laragon, but lighter: no installer, no system PATH pollution, and core services run without admin rights (Hosts sync is optional and needs UAC). Built with Go + Wails v2 and a React 18 UI.
+Inspired by XAMPP and Laragon, but lighter: no installer, no system PATH pollution, and core services run without admin rights (Hosts sync is optional and needs UAC). Built with Go + Wails v3 and a React 18 UI.
 
 **Download:** [GitHub Releases](https://github.com/wukh1124/wincmp/releases/latest)
 
@@ -81,9 +81,8 @@ PHP 7.3 → `37300+`; PHP 8.2 → `38200+`; PHP 8.5 → `38500+`. Default proces
 ### Prerequisites
 
 - Go 1.27.5+ (the minimum declared in `go.mod`; older releases ship unpatched stdlib CVEs)
-- [Wails v2.17.0](https://wails.io/docs/gettingstarted/installation/) (CLI version must match `go.mod`; run `task doctor` to check)
-- MinGW-w64 (WinLibs) so `gcc -v` works
-- Node.js 18+
+- [Wails v3.1.0](https://v3.wails.io/) (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`; run `task doctor` to check; Windows builds require no CGO/MinGW)
+- Node.js 22+
 
 ### Commands
 
@@ -95,11 +94,13 @@ Install [go-task](https://taskfile.dev/) once, then use the unified entry points
 go install github.com/go-task/task/v3/cmd/task@latest
 task --list      # list every task
 task doctor      # check Go / Wails / WebView2 versions
-task run-build   # release build: frontend (npm run build) + Go, reads VERSION
+task run-build   # release build: bindings + frontend + .syso + Go (CGO_ENABLED=0), reads VERSION
 task build-frontend  # frontend only: tsc + vite build -> frontend/dist
-task build-backend   # Go only, reuses existing frontend/dist (wails build -s)
-task run-dev     # development mode
-task check       # frontend type check + Go vet and tests
+task build-backend   # Go only, reuses existing frontend/dist
+task build-server    # headless Wails v3 server build (for automated screenshots)
+task run-dev     # development mode (wails3 dev)
+task capture     # automated screenshots (16 shots across dark/sketch themes)
+task check       # frontend type check + Go vet/tests + release script tests
 task test        # Go unit tests only (go test ./...)
 task clean       # remove build artifacts
 task run-zip     # package source-only 7z archive
@@ -110,16 +111,16 @@ task release     # automated release build & packaging (zip, exe, checksums)
 
 ```bash
 # Start local development with hot reload
-wails dev
+task run-dev
+# Or directly:
+wails3 dev -config build/config.yml
 
-# Build (clean & optimized)
+# Build release executable (reads VERSION, embeds icon/manifest/version, CGO_ENABLED=0)
 go mod tidy
 cd frontend && npm install && cd ..
-wails build -clean -ldflags "-s -w"
-
-# Build with version tag (read dynamically from VERSION file)
-# PowerShell:
-$ver = (Get-Content VERSION).Trim(); wails build -clean -ldflags "-s -w -X main.AppVersion=v$ver"
+task run-build
+# Or directly with Node.js:
+node scripts/build-wails.js
 
 # Automated release packaging (creates zip, standalone exe & checksums.txt in ../wincmp-release-only/)
 task release
@@ -130,7 +131,9 @@ node scripts/release.js
 #### 2. Screenshots (Headless Playwright)
 
 ```bash
-# Capture screenshots with auto backup of previous version (requires `wails dev` running)
+# Capture screenshots with auto backup of previous version (auto-starts Wails v3 read-only server)
+task capture
+# Or directly:
 node scripts/capture.js
 
 # Capture screenshots and automatically sync to website folder
@@ -170,7 +173,7 @@ End-user install docs live in [`packaging/wincmp/readme.md`](packaging/wincmp/re
 
 ## Credits
 
-- [Go](https://go.dev/), [Wails v2](https://wails.io/), [React 18](https://react.dev/)
+- [Go](https://go.dev/), [Wails v3](https://v3.wails.io/), [React 18](https://react.dev/)
 - [Windows ConPTY](https://learn.microsoft.com/windows/console/pseudoconsole), [xterm.js](https://xtermjs.org/)
 - Managed stacks: Caddy, MariaDB, PHP, Mailpit, Redis
 - Theme inspiration: [Open Design](https://github.com/nexu-io/open-design)
