@@ -48,6 +48,7 @@ function parseArgs(argv) {
   const options = {
     dev: false,
     server: false,
+    captureCdp: false,
     skipFrontend: false,
     skipBindings: false,
     output: null,
@@ -61,6 +62,8 @@ function parseArgs(argv) {
       options.dev = true;
     } else if (arg === '--server') {
       options.server = true;
+    } else if (arg === '--capture-cdp') {
+      options.captureCdp = true;
     } else if (arg === '--skip-frontend') {
       options.skipFrontend = true;
     } else if (arg === '--skip-bindings') {
@@ -86,8 +89,9 @@ function parseArgs(argv) {
     }
   }
 
-  if (options.dev && options.server) {
-    throw new Error('Options --dev and --server cannot be combined.');
+  const modeCount = [options.dev, options.server, options.captureCdp].filter(Boolean).length;
+  if (modeCount > 1) {
+    throw new Error('Options --dev, --server, and --capture-cdp cannot be combined.');
   }
 
   return options;
@@ -100,6 +104,7 @@ function printUsage() {
     'Options:',
     '  --dev             Build development binary (no production tag, keeps console)',
     '  --server          Build headless server binary (-tags production,server)',
+    '  --capture-cdp     Build temporary desktop capture binary (-tags production,capture_cdp)',
     '  --skip-frontend   Skip frontend `npm run build` (reuse existing frontend/dist)',
     '  --skip-bindings   Skip `wails3 generate bindings -ts`',
     '  -o, --output <p>  Output executable path (default: build/bin/WinCMP.exe)',
@@ -258,12 +263,19 @@ function runBuild(config = {}) {
   const projectRoot = path.resolve(config.projectRoot || DEFAULT_PROJECT_ROOT);
   const dev = Boolean(config.dev);
   const server = Boolean(config.server);
+  const captureCdp = Boolean(config.captureCdp);
   const skipFrontend = Boolean(config.skipFrontend);
   const skipBindings = Boolean(config.skipBindings);
   const arch = config.arch || 'amd64';
 
   const version = readVersion(projectRoot);
-  const defaultOutName = dev ? 'WinCMP-dev.exe' : server ? 'WinCMP-server.exe' : 'WinCMP.exe';
+  const defaultOutName = dev
+    ? 'WinCMP-dev.exe'
+    : server
+      ? 'WinCMP-server.exe'
+      : captureCdp
+        ? 'WinCMP-capture.exe'
+        : 'WinCMP.exe';
   const outputPath = path.resolve(
     projectRoot,
     config.output || path.join('build', 'bin', defaultOutName)
@@ -316,6 +328,9 @@ function runBuild(config = {}) {
     if (server) {
       tags.push('server');
     }
+    if (captureCdp) {
+      tags.push('capture_cdp');
+    }
     for (const tag of extraTags) {
       if (!tags.includes(tag)) {
         tags.push(tag);
@@ -338,7 +353,7 @@ function runBuild(config = {}) {
 
     buildArgs.push('-o', outputPath, '.');
 
-    const modeLabel = dev ? 'dev' : server ? 'server' : 'production';
+    const modeLabel = dev ? 'dev' : server ? 'server' : captureCdp ? 'capture-cdp' : 'production';
     console.log(`[WinCMP] Compiling Go binary (${modeLabel}, CGO_ENABLED=0, v${version})...`);
     execFileSync('go', buildArgs, {
       cwd: projectRoot,

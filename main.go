@@ -46,8 +46,8 @@ func main() {
 		}
 	}
 
-	// ─── 單一執行個體防護（headless server 模式略過，避免與本機執行中的正式版衝突） ───
-	if !isServerMode {
+	// ─── 單一執行個體防護（headless server 與 capture_cdp 模式略過，避免與本機執行中的正式版衝突） ───
+	if !isServerMode && !isCaptureCDPMode {
 		var isFirst bool
 		var err error
 		if isRestart {
@@ -82,6 +82,9 @@ func main() {
 	app.captureReadOnly = captureReadOnly
 
 	// 建立 Wails v3 應用程式
+	winOpts := application.WindowsOptions{}
+	configureCaptureCDPWindowsOptions(&winOpts)
+
 	wailsApp := application.New(application.Options{
 		Name:        "WinCMP",
 		Description: "WinCMP Control Panel",
@@ -91,6 +94,7 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
+		Windows: winOpts,
 		Server: application.ServerOptions{
 			Host: "localhost",
 			Port: 34115,

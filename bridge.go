@@ -96,7 +96,18 @@ func (a *App) CheckPortConflicts() (map[string]bool, error) {
 
 // GetConfig 獲取當前記憶體中的全域設定檔
 func (a *App) GetConfig() *config.WincmpConfig {
-	return a.appCfg
+	if !a.captureReadOnly || a.appCfg == nil {
+		return a.appCfg
+	}
+	// 截圖唯讀模式：回傳記憶體副本並強制套用截圖偏好（不改寫 a.appCfg 與磁碟檔案）
+	cloned := *a.appCfg
+	cloned.Global.LastServiceState = a.appCfg.Global.LastServiceState.Clone()
+	cloned.Global.WincmpOnboardingShown = true
+	cloned.Global.WincmpDepOnboardingShown = true
+	cloned.Global.WincmpSidebarGuideShown = true
+	cloned.Global.FontSize = "small"
+	cloned.Global.Language = "en-US"
+	return &cloned
 }
 
 // SaveConfig 將新的設定檔寫入記憶體並持久化保存到 conf/wincmp.json

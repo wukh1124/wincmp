@@ -279,12 +279,15 @@ test('build-wails.js parseArgs 驗證互斥與合法旗標', () => {
   assert.deepEqual(parseBuildArgs(['--server', '--skip-bindings', '-o', 'build/bin/WinCMP-server.exe']), {
     dev: false,
     server: true,
+    captureCdp: false,
     skipFrontend: false,
     skipBindings: true,
     output: 'build/bin/WinCMP-server.exe',
     arch: 'amd64',
     help: false,
   });
+  assert.equal(parseBuildArgs(['--capture-cdp']).captureCdp, true);
   assert.throws(() => parseBuildArgs(['--dev', '--server']), /cannot be combined/);
+  assert.throws(() => parseBuildArgs(['--server', '--capture-cdp']), /cannot be combined/);
   assert.throws(() => parseBuildArgs(['--arch', '386']), /Unsupported --arch/);
 });

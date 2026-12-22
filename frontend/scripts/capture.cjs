@@ -5,6 +5,11 @@ const fs = require('fs');
 // 擷圖固定偏好：字體小 S、英文介面（不受開發機 conf / localStorage 影響）
 const CAPTURE_FONT_SIZE = 'small';
 const CAPTURE_LANGUAGE = 'en-US';
+const VIEWPORT_WIDTH = 1264;
+const VIEWPORT_HEIGHT = 729;
+const DEVICE_SCALE_FACTOR = 2;
+
+const CDP_URL = (process.env.WINCMP_CAPTURE_CDP_URL || '').replace(/\/+$/, '');
 const TARGET_URL = (process.env.WINCMP_CAPTURE_URL || 'http://localhost:34115').replace(/\/+$/, '');
 const OUTPUT_ROOT = process.env.WINCMP_CAPTURE_OUTPUT_DIR
     ? path.resolve(process.env.WINCMP_CAPTURE_OUTPUT_DIR)
@@ -30,12 +35,14 @@ const METHOD_IDS = {
 };
 
 /**
- * 透過 Wails v3 HTTP Runtime (Call.ByName) 呼叫後端方法，完全不依賴 window.go。
+ * 透過 Wails v3 Runtime (Call.ByName) 呼叫後端方法。
+ * 在桌面 WebView2（wails.localhost）與 `-tags server` 兩種模式下皆走同一套 POST /wails/runtime 協定。
  */
 async function callWailsByName(page, methodName, ...args) {
     return page.evaluate(
         async ({ methodName: name, args: callArgs }) => {
-            const res = await fetch('/wails/runtime', {
+            const url = `${window.location.origin}/wails/runtime`;
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -64,7 +71,36 @@ async function callWailsByName(page, methodName, ...args) {
 
 // 定義每個要截圖的頁面、切換操作與檔案名稱
 const screenshotTasks = [
-    { name: 'dashboard', selector: '#nav-btn-dashboard', action: async () => { } },
+    {
+        name: 'dashboard', selector: '#nav-btn-dashboard', action: async (page, ctx) => {
+            if (ctx && ctx.ensureCaddy) {
+                await ctx.ensureCaddy();
+            }
+            // 等待儀表板狀態更新，避免橘色「Caddy Reverse Proxy Not Running」警告殘留入鏡
+            const caddyWarning = page.locator('text=Caddy Reverse Proxy Not Running');
+            for (let i = 0; i < 12; i += 1) {
+                if (!(await caddyWarning.isVisible())) {
+                    break;
+                }
+                const rescanBtn = page.locator('button', { hasText: /^(Rescan Services|重新掃描服務)$/ }).first();
+                if (i === 2 && await rescanBtn.isVisible()) {
+                    await rescanBtn.click();
+                }
+                await page.waitForTimeout(400);
+            }
+            // 等待側邊欄資源監控收到首次非 0 MB 推送，避免第一張 dashboard 左下角顯示 0 MB
+            for (let i = 0; i < 10; i += 1) {
+                const ramReady = await page.evaluate(() => {
+                    const aside = document.querySelector('aside');
+                    const text = aside ? aside.innerText : '';
+                    const match = text.match(/(\d+)\s*MB/);
+                    return match ? Number(match[1]) > 0 : false;
+                });
+                if (ramReady) break;
+                await page.waitForTimeout(400);
+            }
+        }
+    },
     {
         name: 'add_new_project', selector: '#nav-btn-projects', action: async (page) => {
             await page.waitForTimeout(300);
@@ -151,12 +187,42 @@ const screenshotTasks = [
         }
     },
     {
-        name: 'resource_monitor', selector: '#nav-btn-resources', action: async (page) => {
+        name: 'resource_monitor', selector: '#nav-btn-resources', action: async (page, ctx) => {
             // 等待資源數據載入完成（h1 標題出現代表已離開 Loading 狀態）
             const heading = page.locator('h1', { hasText: /^(Resources|資源監控)$/ });
             try {
                 await heading.waitFor({ state: 'visible', timeout: 15000 });
-                await page.waitForTimeout(600); // 等待進度條 transition (0.5s) 與數值繪製穩定
+
+                // 等待多輪 2 秒取樣完成，讓 WebView2 RAM/CPU 與 Caddy/MariaDB 數據穩定
+                const minWaitMs = 3500;
+                const maxWaitMs = 10000;
+                const startTime = Date.now();
+                let lastSample = null;
+
+                while (Date.now() - startTime < maxWaitMs) {
+                    try {
+                        lastSample = await callWailsByName(page, 'main.App.GetDetailedResources');
+                    } catch (_) {
+                        // 忽略單次查詢異常
+                    }
+                    const elapsed = Date.now() - startTime;
+                    const webRam = lastSample && lastSample.web ? Number(lastSample.web.ram || 0) : 0;
+                    const webCpu = lastSample && lastSample.web ? Number(lastSample.web.cpu || 0) : 0;
+
+                    if (elapsed >= minWaitMs) {
+                        // 在桌面 WebView2 CDP 模式下，等到 WebView2 RAM > 0（且盡量等到有 CPU delta）再截圖
+                        if (!ctx || !ctx.isCdpMode || (webRam > 0 && (webCpu > 0 || elapsed >= 6500))) {
+                            break;
+                        }
+                    }
+                    await page.waitForTimeout(700);
+                }
+
+                // 等待前端 2 秒輪詢渲染與進度條 transition (0.5s) 繪製穩定
+                await page.waitForTimeout(1200);
+                if (lastSample && lastSample.web) {
+                    console.log(`   [resource_monitor] WebView2: CPU=${lastSample.web.cpu}%, RAM=${lastSample.web.ram} MB`);
+                }
             } catch (_) {
                 console.warn('   [resource_monitor] 等待資源數據載入超時，將以目前畫面截圖');
             }
@@ -230,12 +296,17 @@ async function ensureSidebarExpanded(page) {
 }
 
 /**
- * 確保擷圖偏好（字體 S、英文）已套用；必要時點擊側欄快速切換鈕補償
+ * 確保擷圖偏好（字體 S、英文、鎖定側邊欄）已套用；必要時點擊側欄快速切換鈕補償
  */
 async function ensureCapturePreferences(page) {
     await page.waitForTimeout(800);
 
     await page.evaluate((fontSize) => {
+        try {
+            localStorage.setItem('wincmp-font-size', fontSize);
+            localStorage.setItem('wincmp-sidebar-locked', 'true');
+            localStorage.setItem('wincmp_sidebar_locked', 'true');
+        } catch (_) { /* ignore */ }
         document.documentElement.setAttribute('data-font-size', fontSize);
     }, CAPTURE_FONT_SIZE);
     await page.waitForTimeout(200);
@@ -318,90 +389,126 @@ async function logCaptureState(page, theme, stage) {
 }
 
 (async () => {
-    const browser = await chromium.launch({ headless: true });
-    let startedMariaDBVersion = null;
+    const isCdpMode = Boolean(CDP_URL);
+    let browser = null;
+    let cdpSession = null;
     let page = null;
+    let startedCaddy = false;
+    let startedMariaDBVersion = null;
 
     try {
-        const context = await browser.newContext({
-            viewport: { width: 1264, height: 729 },
-            deviceScaleFactor: 2,
-            locale: 'en-US',
-        });
+        if (isCdpMode) {
+            console.log(`[WinCMP] 透過 CDP 連線至桌面 WebView2: ${CDP_URL}...`);
+            browser = await chromium.connectOverCDP(CDP_URL);
 
-        // 在 HTML/JS 載入前鎖定側邊欄與字體偏好（僅存在於 headless 暫時性瀏覽器 profile）
-        await context.addInitScript((opts) => {
-            try {
-                localStorage.setItem('wincmp-font-size', opts.fontSize);
-                localStorage.setItem('wincmp-sidebar-locked', 'true');
-                localStorage.setItem('wincmp_sidebar_locked', 'true');
-            } catch (_) { /* ignore */ }
-        }, { fontSize: CAPTURE_FONT_SIZE });
-
-        page = await context.newPage();
-
-        // 透過 Playwright route 攔截 Wails v3 /wails/runtime：
-        // 1) GetConfig 回應動態覆寫為截圖偏好（關閉 onboarding、字體 small、英文語系）
-        // 2) SaveConfig / SaveQuickSettings 直接短路，搭配後端 --capture-readonly 雙重保護不改寫 conf
-        await page.route('**/wails/runtime*', async (route) => {
-            const req = route.request();
-            if (req.method() === 'POST') {
-                try {
-                    const body = JSON.parse(req.postData() || '{}');
-                    if (body.object === 0 && body.method === 0 && body.args) {
-                        const mid = body.args.methodID;
-                        const mname = body.args.methodName;
-
-                        if (mid === METHOD_IDS.GetConfig || mname === 'main.App.GetConfig') {
-                            const response = await route.fetch();
-                            const cfg = await response.json();
-                            if (cfg && cfg.global) {
-                                cfg.global.wincmp_onboarding_shown = true;
-                                cfg.global.wincmp_dep_onboarding_shown = true;
-                                cfg.global.wincmp_sidebar_guide_shown = true;
-                                cfg.global.font_size = CAPTURE_FONT_SIZE;
-                                cfg.global.language = CAPTURE_LANGUAGE;
-                            }
-                            await route.fulfill({
-                                response,
-                                contentType: 'application/json',
-                                body: JSON.stringify(cfg),
-                            });
-                            return;
-                        }
-
-                        if (
-                            mid === METHOD_IDS.SaveConfig ||
-                            mid === METHOD_IDS.SaveQuickSettings ||
-                            mname === 'main.App.SaveConfig' ||
-                            mname === 'main.App.SaveQuickSettings'
-                        ) {
-                            await route.fulfill({
-                                status: 200,
-                                contentType: 'application/json',
-                                body: 'null',
-                            });
-                            return;
-                        }
+            // 找到 WinCMP 主視窗頁面（wails.localhost）
+            for (const ctx of browser.contexts()) {
+                for (const candidate of ctx.pages()) {
+                    if (candidate.url().includes('wails.localhost')) {
+                        page = candidate;
+                        break;
                     }
-                } catch (_) {
-                    // 非 JSON 或非標準 runtime payload，放行
                 }
+                if (page) break;
             }
-            await route.continue();
-        });
+            if (!page) {
+                const firstCtx = browser.contexts()[0];
+                page = firstCtx && firstCtx.pages()[0];
+            }
+            if (!page) {
+                throw new Error('CDP 連線成功，但找不到 WinCMP WebView2 頁面');
+            }
 
-        console.log(`[WinCMP] 連線至 Wails v3 伺服器: ${TARGET_URL}...`);
-        console.log(`[WinCMP] 擷圖偏好: font=${CAPTURE_FONT_SIZE}, language=${CAPTURE_LANGUAGE}`);
+            // 以 CDP 固定 1264x729 @ 2x DPR，確保不同螢幕縮放比皆輸出精準 2528x1458 雙倍清晰截圖
+            cdpSession = await page.context().newCDPSession(page);
+            await cdpSession.send('Emulation.setDeviceMetricsOverride', {
+                width: VIEWPORT_WIDTH,
+                height: VIEWPORT_HEIGHT,
+                deviceScaleFactor: DEVICE_SCALE_FACTOR,
+                mobile: false,
+            });
 
-        try {
-            await page.goto(TARGET_URL);
-            await page.waitForLoadState('networkidle');
-        } catch (err) {
-            console.error(`無法連線到 Wails v3 伺服器 (${TARGET_URL}): ${err.message}`);
-            process.exitCode = 1;
-            return;
+            // 等待 React 側邊欄與主導覽掛載完成
+            await page.locator('#nav-btn-dashboard').waitFor({ state: 'visible', timeout: 20000 });
+            await page.waitForTimeout(500);
+        } else {
+            browser = await chromium.launch({ headless: true });
+            const context = await browser.newContext({
+                viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
+                deviceScaleFactor: DEVICE_SCALE_FACTOR,
+                locale: 'en-US',
+            });
+
+            await context.addInitScript((opts) => {
+                try {
+                    localStorage.setItem('wincmp-font-size', opts.fontSize);
+                    localStorage.setItem('wincmp-sidebar-locked', 'true');
+                    localStorage.setItem('wincmp_sidebar_locked', 'true');
+                } catch (_) { /* ignore */ }
+            }, { fontSize: CAPTURE_FONT_SIZE });
+
+            page = await context.newPage();
+
+            await page.route('**/wails/runtime*', async (route) => {
+                const req = route.request();
+                if (req.method() === 'POST') {
+                    try {
+                        const body = JSON.parse(req.postData() || '{}');
+                        if (body.object === 0 && body.method === 0 && body.args) {
+                            const mid = body.args.methodID;
+                            const mname = body.args.methodName;
+
+                            if (mid === METHOD_IDS.GetConfig || mname === 'main.App.GetConfig') {
+                                const response = await route.fetch();
+                                const cfg = await response.json();
+                                if (cfg && cfg.global) {
+                                    cfg.global.wincmp_onboarding_shown = true;
+                                    cfg.global.wincmp_dep_onboarding_shown = true;
+                                    cfg.global.wincmp_sidebar_guide_shown = true;
+                                    cfg.global.font_size = CAPTURE_FONT_SIZE;
+                                    cfg.global.language = CAPTURE_LANGUAGE;
+                                }
+                                await route.fulfill({
+                                    response,
+                                    contentType: 'application/json',
+                                    body: JSON.stringify(cfg),
+                                });
+                                return;
+                            }
+
+                            if (
+                                mid === METHOD_IDS.SaveConfig ||
+                                mid === METHOD_IDS.SaveQuickSettings ||
+                                mname === 'main.App.SaveConfig' ||
+                                mname === 'main.App.SaveQuickSettings'
+                            ) {
+                                await route.fulfill({
+                                    status: 200,
+                                    contentType: 'application/json',
+                                    body: 'null',
+                                });
+                                return;
+                            }
+                        }
+                    } catch (_) {
+                        // 非標準 payload 放行
+                    }
+                }
+                await route.continue();
+            });
+
+            console.log(`[WinCMP] 連線至 Wails v3 伺服器: ${TARGET_URL}...`);
+            try {
+                await page.goto(TARGET_URL);
+                await page.waitForLoadState('networkidle');
+            } catch (err) {
+                console.error(`無法連線到 Wails v3 伺服器 (${TARGET_URL}): ${err.message}`);
+                process.exitCode = 1;
+                return;
+            }
         }
+
+        console.log(`[WinCMP] 擷圖偏好: font=${CAPTURE_FONT_SIZE}, language=${CAPTURE_LANGUAGE}, mode=${isCdpMode ? 'webview2-cdp' : 'server'}`);
 
         const bootPref = await ensureCapturePreferences(page);
         if (!bootPref.fontOk) {
@@ -413,6 +520,45 @@ async function logCaptureState(page, theme, stage) {
         if (bootPref.fontOk && bootPref.langOk) {
             console.log('[WinCMP] 已確認擷圖偏好: font=S, language=English');
         }
+
+        // 確保 Caddy 已啟動，避免 Dashboard 出現 "Caddy Reverse Proxy Not Running" 警告，
+        // 並讓 Resource Monitor 呈現真實運行中的 Caddy 進程數據。
+        const ensureCaddy = async () => {
+            try {
+                const statuses = await callWailsByName(page, 'main.App.GetServicesStatus');
+                if (statuses && statuses.caddy) {
+                    return true;
+                }
+
+                const scan = await callWailsByName(page, 'main.App.GetScanResult');
+                const caddy = scan && Array.isArray(scan.CaddyList) && scan.CaddyList.length > 0
+                    ? scan.CaddyList[0]
+                    : null;
+                if (!caddy || !caddy.ExePath) {
+                    console.warn('   [dashboard] 未安裝 Caddy，無法自動啟動');
+                    return false;
+                }
+
+                await callWailsByName(page, 'main.App.StartCaddy', caddy.Version || '', caddy.ExePath);
+
+                for (let i = 0; i < 20; i += 1) {
+                    const st = await callWailsByName(page, 'main.App.GetServicesStatus');
+                    if (st && st.caddy) {
+                        startedCaddy = true;
+                        console.log(`   [dashboard] 已自動啟動 Caddy (${caddy.Version || 'unknown'})`);
+                        await page.waitForTimeout(500);
+                        return true;
+                    }
+                    await page.waitForTimeout(300);
+                }
+
+                console.warn('   [dashboard] Caddy 啟動後未進入運行狀態（請檢查 80/443/2019 埠口佔用或日誌）');
+                return false;
+            } catch (err) {
+                console.warn(`   [dashboard] 自動啟動 Caddy 失敗: ${err.message}`);
+                return false;
+            }
+        };
 
         // 供 db_explorer 截圖前確認/啟動 MariaDB：
         // 若本機目標埠口已有可用資料庫（含外部實例），直接使用且結束時不誤停；
@@ -463,7 +609,6 @@ async function logCaptureState(page, theme, stage) {
                     await page.waitForTimeout(400);
                 }
 
-                // 僅在受管行程確實存活時才記錄為本次啟動，避免 3306 衝突退出後收尾誤報錯
                 const managedAlive = await callWailsByName(page, 'main.App.IsMariaDBRunning');
                 if (managedAlive) {
                     startedMariaDBVersion = version;
@@ -482,6 +627,9 @@ async function logCaptureState(page, theme, stage) {
                 return false;
             }
         };
+
+        // 開始截圖前先確保 Caddy 運行中，避免第一張 dashboard 出現未啟動警告
+        await ensureCaddy();
 
         const captureReport = [];
 
@@ -515,7 +663,7 @@ async function logCaptureState(page, theme, stage) {
                     await page.waitForTimeout(400);
                 }
 
-                await task.action(page, { ensureMariaDB });
+                await task.action(page, { ensureCaddy, ensureMariaDB, isCdpMode });
                 await page.waitForTimeout(400);
 
                 await ensureSidebarExpanded(page);
@@ -549,16 +697,26 @@ async function logCaptureState(page, theme, stage) {
             }
         }
 
+        // 若本次截圖腳本臨時啟動了 Caddy，結束前協助停止以還原狀態
+        if (startedCaddy) {
+            try {
+                await callWailsByName(page, 'main.App.StopCaddy');
+                console.log('\n[清理] 已停止截圖期間臨時啟動的 Caddy');
+            } catch (err) {
+                console.warn(`\n[警告] 停止臨時 Caddy 失敗: ${err.message}`);
+            }
+        }
+
         // 若本次截圖腳本確實啟動並常駐了受管 MariaDB，結束前協助停止以還原狀態
         if (startedMariaDBVersion !== null) {
             try {
                 const stillRunning = await callWailsByName(page, 'main.App.IsMariaDBRunning');
                 if (stillRunning) {
                     await callWailsByName(page, 'main.App.StopMariaDB', startedMariaDBVersion);
-                    console.log(`\n[清理] 已停止截圖期間臨時啟動的 MariaDB (${startedMariaDBVersion || 'external'})`);
+                    console.log(`[清理] 已停止截圖期間臨時啟動的 MariaDB (${startedMariaDBVersion || 'external'})`);
                 }
             } catch (err) {
-                console.warn(`\n[警告] 停止臨時 MariaDB 失敗: ${err.message}`);
+                console.warn(`[警告] 停止臨時 MariaDB 失敗: ${err.message}`);
             }
         }
 
@@ -581,6 +739,13 @@ async function logCaptureState(page, theme, stage) {
         }
         console.log('===================================================');
     } finally {
-        await browser.close();
+        if (cdpSession) {
+            try {
+                await cdpSession.detach();
+            } catch (_) { /* ignore */ }
+        }
+        if (browser) {
+            await browser.close();
+        }
     }
 })();
