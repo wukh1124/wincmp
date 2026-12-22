@@ -43,6 +43,6 @@ dev_mode:
       readiness:
         tcp: "localhost:9245"
         timeout: "60s"
-    - cmd: build/bin/WinCMP-dev.exe
+    - cmd: '.\build\bin\WinCMP-dev.exe'
       type: primary
       exit_policy: shutdown
