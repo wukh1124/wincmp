@@ -236,6 +236,7 @@ func ResolveEffectivePHPIni(baseDir, phpDir string) string {
 	hasGD2 := hasDLL("php_gd2.dll")
 	hasZip := hasDLL("php_zip.dll")
 	hasRedis := hasDLL("php_redis.dll")
+	hasOpcache := hasDLL("php_opcache.dll")
 
 	content := string(data)
 	lineEnding := "\n"
@@ -246,6 +247,14 @@ func ResolveEffectivePHPIni(baseDir, phpDir string) string {
 	changed := false
 
 	for i, line := range rawLines {
+		if zendExtName, ok := parseActivePHPZendExtensionName(line); ok {
+			if (zendExtName == "opcache" || zendExtName == "php_opcache") && !hasOpcache {
+				rawLines[i] = "; [WinCMP] omitted opcache (built-in in PHP 8.5+ or missing)"
+				changed = true
+			}
+			continue
+		}
+
 		extName, ok := parseActivePHPExtensionName(line)
 		if !ok {
 			continue
@@ -399,6 +408,27 @@ func parseActivePHPExtensionName(line string) (string, bool) {
 		return "", false
 	}
 	val := strings.TrimPrefix(normalized, "extension=")
+	val = strings.Trim(val, `"'`)
+	val = strings.TrimSuffix(val, ".dll")
+	return val, val != ""
+}
+
+func parseActivePHPZendExtensionName(line string) (string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, ";") || strings.HasPrefix(trimmed, "#") {
+		return "", false
+	}
+	// 剝除行尾註解（例：zend_extension=opcache ; 備註）
+	if idx := strings.IndexAny(trimmed, ";#"); idx >= 0 {
+		trimmed = strings.TrimSpace(trimmed[:idx])
+	}
+	normalized := strings.ToLower(strings.ReplaceAll(trimmed, " ", ""))
+	if !strings.HasPrefix(normalized, "zend_extension=") {
+		return "", false
+	}
+	val := strings.TrimPrefix(normalized, "zend_extension=")
+	val = strings.Trim(val, `"'`)
+	val = filepath.Base(strings.ReplaceAll(val, `\`, "/"))
 	val = strings.TrimSuffix(val, ".dll")
 	return val, val != ""
 }
