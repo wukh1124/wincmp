@@ -158,7 +158,19 @@ func ListIntegrations(baseDir string, customIDESettings []string) []IntegrationI
 		})
 	}
 
-	// 5. Git Bash (~/.bashrc)
+	// 5. Windows 命令提示字元 (CMD)：同步支援 Windows Terminal 設定檔與開始選單 Command Prompt.lnk
+	cmdStatus, cmdMatched, cmdTargetDisplay := inspectCMDIntegration(cliDir)
+	items = append(items, IntegrationItem{
+		ID:          "shell:wt-cmd",
+		Name:        i18n.T("Windows 命令提示字元 (CMD)"),
+		Category:    "shell",
+		TargetPath:  cmdTargetDisplay,
+		Status:      cmdStatus,
+		CurrentPath: cmdMatched,
+		Note:        i18n.T("免管理員權限；同步調整 Windows Terminal 與開始選單 CMD 捷徑的啟動參數，可覆蓋系統舊版 PHP，移除 WinCMP 後不影響 CMD 開啟。"),
+	})
+
+	// 6. Git Bash (~/.bashrc)
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		bashrc := filepath.Join(home, ".bashrc")
 		gbStatus := StatusNotFound
@@ -176,7 +188,7 @@ func ListIntegrations(baseDir string, customIDESettings []string) []IntegrationI
 		})
 	}
 
-	// 6. Windows 使用者級環境變數 (HKCU\Environment\Path，免管理員權限)
+	// 7. Windows 使用者級環境變數 (HKCU\Environment\Path，免管理員權限)
 	userPathStatus, userPathMatched := inspectUserEnvPath(cliDir)
 	items = append(items, IntegrationItem{
 		ID:          "env:user-path",
@@ -203,6 +215,9 @@ func ApplyIntegration(baseDir string, id string, customIDESettings []string) err
 	case "ide":
 		return applyVSCodeSettings(target.TargetPath, cliDir, false)
 	case "shell":
+		if target.ID == "shell:wt-cmd" {
+			return applyCMDIntegration(cliDir, false)
+		}
 		if target.ID == "shell:gitbash" {
 			return applyManagedBlockFile(target.TargetPath, bashBlockStart, bashBlockEnd, renderBashManagedBlock(cliDir), false)
 		}
@@ -226,6 +241,9 @@ func RemoveIntegration(baseDir string, id string, customIDESettings []string) er
 	case "ide":
 		return applyVSCodeSettings(target.TargetPath, cliDir, true)
 	case "shell":
+		if target.ID == "shell:wt-cmd" {
+			return applyCMDIntegration(cliDir, true)
+		}
 		if target.ID == "shell:gitbash" {
 			return applyManagedBlockFile(target.TargetPath, bashBlockStart, bashBlockEnd, "", true)
 		}

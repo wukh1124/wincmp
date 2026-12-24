@@ -847,7 +847,7 @@ export const enTranslations: Record<string, string> = {
   "複製路徑": "Copy Path",
   "開啟目錄": "Open Folder",
   "偵測到系統全域 PATH 存在其他 PHP，將優先於 Windows 使用者 PATH": "Another PHP was detected in System PATH, which takes priority over Windows User PATH",
-  "建議套用下方的「IDE settings.json」與「PowerShell Profile」整合（免管理員權限即可前置覆蓋系統舊版 PHP）。": "Apply the IDE settings.json and PowerShell Profile integrations below to prepend WinCMP CLI without admin privileges.",
+  "建議套用下方的「IDE settings.json」、「PowerShell Profile」與「Windows 命令提示字元 (CMD)」整合（免管理員權限即可前置覆蓋系統舊版 PHP）。": "Apply the IDE settings.json, PowerShell Profile, and Windows Command Prompt (CMD) integrations below to prepend WinCMP CLI without admin privileges.",
   "目前環境已優先解析至 WinCMP CLI 目錄。": "Current environment already resolves php to WinCMP CLI first.",
   "預設 CLI 版本與工具開關": "Default CLI Version & Tools",
   "啟用 bin/cli 自動同步": "Enable bin/cli auto-sync",

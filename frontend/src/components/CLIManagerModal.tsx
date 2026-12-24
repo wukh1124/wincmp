@@ -382,7 +382,7 @@ export default function CLIManagerModal({ isOpen, onClose, onChanged }: CLIManag
                         {diagnosis.system_php_paths.join(', ')}
                       </div>
                       <div className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                        {t("建議套用下方的「IDE settings.json」與「PowerShell Profile」整合（免管理員權限即可前置覆蓋系統舊版 PHP）。")}
+                        {t("建議套用下方的「IDE settings.json」、「PowerShell Profile」與「Windows 命令提示字元 (CMD)」整合（免管理員權限即可前置覆蓋系統舊版 PHP）。")}
                       </div>
                     </div>
                   </div>

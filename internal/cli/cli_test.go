@@ -357,3 +357,253 @@ func TestPreparePHPCLIRuntimeDirAndOfflineSelfHeal(t *testing.T) {
 		t.Errorf("unexpected self-healed php.ini content:\n%s", healedStr)
 	}
 }
+
+func TestPatchWindowsTerminalCMD(t *testing.T) {
+	cliDir := `C:\Users\tony.wu\Program Files\WinCMP\bin\cli`
+	src := `{
+    // Windows Terminal 使用者註解不可遺失
+    "defaultProfile": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
+    "profiles": {
+        "list": [
+            {
+                "commandline": "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                "guid": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
+                "name": "Windows PowerShell"
+            },
+            {
+                // CMD 設定註解
+                "commandline": "%SystemRoot%\\System32\\cmd.exe",
+                "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
+                "hidden": false,
+                "name": "\u547d\u4ee4\u63d0\u793a\u5b57\u5143"
+            }
+        ]
+    }
+}
+`
+	// 1. 套用至預設 CMD 設定檔並保留註解
+	patched, changed, err := PatchWindowsTerminalCMD(src, cliDir, false)
+	if err != nil {
+		t.Fatalf("PatchWindowsTerminalCMD apply failed: %v", err)
+	}
+	if !changed {
+		t.Fatalf("expected changed=true")
+	}
+	if !strings.Contains(patched, "// Windows Terminal 使用者註解不可遺失") || !strings.Contains(patched, "// CMD 設定註解") {
+		t.Errorf("comments were lost:\n%s", patched)
+	}
+	status, matched, err := InspectWindowsTerminalCMD(patched, cliDir)
+	if err != nil || status != StatusIntegrated || matched != cliDir {
+		t.Fatalf("expected StatusIntegrated with %q, got status=%s matched=%q err=%v", cliDir, status, matched, err)
+	}
+
+	// 2. 重複套用具冪等性
+	patchedAgain, changedAgain, err := PatchWindowsTerminalCMD(patched, cliDir, false)
+	if err != nil {
+		t.Fatalf("re-apply failed: %v", err)
+	}
+	if changedAgain || patchedAgain != patched {
+		t.Errorf("expected idempotent re-apply, changed=%v", changedAgain)
+	}
+
+	// 3. 搬移 WinCMP 目錄後應偵測為 StatusOutdated 並可原地更新
+	movedCliDir := `D:\Dev Tools (x64)\WinCMP\bin\cli`
+	stMoved, oldRec, err := InspectWindowsTerminalCMD(patched, movedCliDir)
+	if err != nil || stMoved != StatusOutdated || oldRec != cliDir {
+		t.Fatalf("expected StatusOutdated with %q, got status=%s matched=%q err=%v", cliDir, stMoved, oldRec, err)
+	}
+	updated, changedMoved, err := PatchWindowsTerminalCMD(patched, movedCliDir, false)
+	if err != nil || !changedMoved {
+		t.Fatalf("update moved path failed: changed=%v err=%v", changedMoved, err)
+	}
+	stAfterMove, _, _ := InspectWindowsTerminalCMD(updated, movedCliDir)
+	if stAfterMove != StatusIntegrated {
+		t.Fatalf("expected StatusIntegrated after move, got %s", stAfterMove)
+	}
+
+	// 4. 移除時還原為預設 %SystemRoot%\System32\cmd.exe
+	removed, changedRem, err := PatchWindowsTerminalCMD(updated, movedCliDir, true)
+	if err != nil || !changedRem {
+		t.Fatalf("remove failed: changed=%v err=%v", changedRem, err)
+	}
+	if !strings.Contains(removed, "// CMD 設定註解") {
+		t.Errorf("comment lost on remove:\n%s", removed)
+	}
+	stRemoved, _, _ := InspectWindowsTerminalCMD(removed, movedCliDir)
+	if stRemoved != StatusNotIntegrated {
+		t.Fatalf("expected StatusNotIntegrated after remove, got %s", stRemoved)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(StripJSONC(removed)), &parsed); err != nil {
+		t.Fatalf("removed output invalid json: %v", err)
+	}
+	list := parsed["profiles"].(map[string]any)["list"].([]any)
+	cmdProf := list[1].(map[string]any)
+	if cmdProf["commandline"] != wtDefaultCMDCommandline {
+		t.Errorf("expected restored commandline %q, got %q", wtDefaultCMDCommandline, cmdProf["commandline"])
+	}
+
+	// 5. 缺少 commandline 鍵時自動補上
+	noCmdSrc := `{
+  "profiles": {
+    "list": [
+      {
+        "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
+        "name": "Command Prompt"
+      }
+    ]
+  }
+}`
+	patchedNoCmd, changedNoCmd, err := PatchWindowsTerminalCMD(noCmdSrc, cliDir, false)
+	if err != nil || !changedNoCmd {
+		t.Fatalf("patch missing commandline failed: changed=%v err=%v", changedNoCmd, err)
+	}
+	stNoCmd, _, _ := InspectWindowsTerminalCMD(patchedNoCmd, cliDir)
+	if stNoCmd != StatusIntegrated {
+		t.Fatalf("expected StatusIntegrated for profile without commandline, got %s\n%s", stNoCmd, patchedNoCmd)
+	}
+
+	// 6. 使用者已有自訂 commandline 時應拒絕覆蓋，且移除時不得誤改
+	customSrc := `{
+  "profiles": {
+    "list": [
+      {
+        "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
+        "commandline": "cmd.exe /k C:\\Tools\\clink\\clink.bat"
+      }
+    ]
+  }
+}`
+	if _, _, err := PatchWindowsTerminalCMD(customSrc, cliDir, false); err == nil {
+		t.Errorf("expected error when overwriting user custom commandline")
+	}
+	untouched, changedCustomRem, err := PatchWindowsTerminalCMD(customSrc, cliDir, true)
+	if err != nil || changedCustomRem || untouched != customSrc {
+		t.Errorf("remove should not touch custom commandline: changed=%v err=%v", changedCustomRem, err)
+	}
+
+	// 7. 拒絕包含危險字元的路徑（防命令注入）
+	if _, err := renderWindowsTerminalCMDCommandline(`C:\WinCMP&calc\bin\cli`); err == nil {
+		t.Errorf("expected error for cliDir containing '&'")
+	}
+}
+
+func TestWindowsTerminalCMDIntegrationLifecycle(t *testing.T) {
+	fakeLocalAppData := t.TempDir()
+	fakeAppData := t.TempDir()
+	t.Setenv("LOCALAPPDATA", fakeLocalAppData)
+	t.Setenv("APPDATA", fakeAppData)
+
+	wtSettings := filepath.Join(fakeLocalAppData, "Packages", "Microsoft.WindowsTerminal_8wekyb3d8bbwe", "LocalState", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(wtSettings), 0755); err != nil {
+		t.Fatalf("mkdir wtSettings: %v", err)
+	}
+	initialJSON := `{
+  "profiles": {
+    "list": [
+      {
+        "commandline": "%SystemRoot%\\System32\\cmd.exe",
+        "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
+        "name": "Command Prompt"
+      }
+    ]
+  }
+}`
+	if err := os.WriteFile(wtSettings, []byte(initialJSON), 0644); err != nil {
+		t.Fatalf("write wtSettings: %v", err)
+	}
+
+	// 透過 Windows 內建 WScript.Shell 建立模擬的開始選單 Command Prompt.lnk
+	lnkPath := filepath.Join(fakeAppData, "Microsoft", "Windows", "Start Menu", "Programs", "System Tools", "Command Prompt.lnk")
+	if err := os.MkdirAll(filepath.Dir(lnkPath), 0755); err != nil {
+		t.Fatalf("mkdir lnk dir: %v", err)
+	}
+	createLnkCmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+		`$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_LNK); $s.TargetPath = "$env:SystemRoot\System32\cmd.exe"; $s.WorkingDirectory = '%HOMEDRIVE%%HOMEPATH%'; $s.Save()`)
+	createLnkCmd.Env = append(os.Environ(), "TEST_LNK="+lnkPath)
+	if out, err := createLnkCmd.CombinedOutput(); err != nil {
+		t.Fatalf("create test Command Prompt.lnk failed: %v\n%s", err, string(out))
+	}
+
+	baseDir := filepath.Join(t.TempDir(), "Program Files", "WinCMP")
+	findWT := func(dir string) IntegrationItem {
+		for _, it := range ListIntegrations(dir, nil) {
+			if it.ID == "shell:wt-cmd" {
+				return it
+			}
+		}
+		t.Fatalf("shell:wt-cmd not found in ListIntegrations")
+		return IntegrationItem{}
+	}
+
+	// 1. 初始未整合
+	if it := findWT(baseDir); it.Status != StatusNotIntegrated {
+		t.Fatalf("expected StatusNotIntegrated before apply, got %s", it.Status)
+	}
+
+	// 2. 一鍵套用：同時套用至 Windows Terminal 與開始選單 Command Prompt.lnk
+	if err := ApplyIntegration(baseDir, "shell:wt-cmd", nil); err != nil {
+		t.Fatalf("ApplyIntegration(shell:wt-cmd) failed: %v", err)
+	}
+	if it := findWT(baseDir); it.Status != StatusIntegrated {
+		t.Fatalf("expected StatusIntegrated after apply, got %s", it.Status)
+	}
+	if _, err := os.Stat(wtSettings + ".wincmp.bak"); err != nil {
+		t.Errorf("expected backup file %s.wincmp.bak to exist: %v", wtSettings, err)
+	}
+	if _, err := os.Stat(lnkPath + ".wincmp.bak"); err != nil {
+		t.Errorf("expected backup file %s.wincmp.bak to exist: %v", lnkPath, err)
+	}
+	// 驗證純 Go .lnk parser 讀回的參數精準一致
+	lnkBytes, err := os.ReadFile(lnkPath)
+	if err != nil {
+		t.Fatalf("read patched lnk: %v", err)
+	}
+	gotArgs, err := parseLnkArguments(lnkBytes)
+	if err != nil {
+		t.Fatalf("parseLnkArguments failed: %v", err)
+	}
+	wantArgs, _ := renderCMDShortcutArguments(ShimDir(baseDir))
+	if gotArgs != wantArgs {
+		t.Errorf("parsed .lnk args = %q, want %q", gotArgs, wantArgs)
+	}
+
+	// 3. 搬移 WinCMP 目錄後應偵測為 StatusOutdated，重新套用可同步更新兩者
+	movedBaseDir := filepath.Join(t.TempDir(), "Moved (x64)", "WinCMP")
+	if it := findWT(movedBaseDir); it.Status != StatusOutdated {
+		t.Fatalf("expected StatusOutdated after move, got %s", it.Status)
+	}
+	if err := ApplyIntegration(movedBaseDir, "shell:wt-cmd", nil); err != nil {
+		t.Fatalf("re-apply after move failed: %v", err)
+	}
+	if it := findWT(movedBaseDir); it.Status != StatusIntegrated {
+		t.Fatalf("expected StatusIntegrated after move re-apply, got %s", it.Status)
+	}
+
+	// 4. 移除整合：同時乾淨還原 settings.json 與清空 .lnk 啟動參數
+	if err := RemoveIntegration(movedBaseDir, "shell:wt-cmd", nil); err != nil {
+		t.Fatalf("RemoveIntegration(shell:wt-cmd) failed: %v", err)
+	}
+	if it := findWT(movedBaseDir); it.Status != StatusNotIntegrated {
+		t.Fatalf("expected StatusNotIntegrated after remove, got %s", it.Status)
+	}
+	lnkRestoredBytes, _ := os.ReadFile(lnkPath)
+	if restoredArgs, err := parseLnkArguments(lnkRestoredBytes); err != nil || restoredArgs != "" {
+		t.Errorf("expected restored .lnk args to be empty, got %q (err=%v)", restoredArgs, err)
+	}
+
+	// 5. 自訂捷徑參數防誤覆蓋：寫入使用者自訂參數後，套用應報錯、移除不得誤刪
+	if err := setLnkArgumentsViaCOM(lnkPath, "/k title MyCustomCMD"); err != nil {
+		t.Fatalf("set custom lnk args failed: %v", err)
+	}
+	if err := applyStartMenuCMDShortcut(lnkPath, ShimDir(movedBaseDir), false); err == nil {
+		t.Errorf("expected error when overwriting custom .lnk arguments")
+	}
+	if err := applyStartMenuCMDShortcut(lnkPath, ShimDir(movedBaseDir), true); err != nil {
+		t.Fatalf("remove on custom .lnk should succeed as no-op, got: %v", err)
+	}
+	customBytes, _ := os.ReadFile(lnkPath)
+	if stillCustom, err := parseLnkArguments(customBytes); err != nil || stillCustom != "/k title MyCustomCMD" {
+		t.Errorf("custom .lnk args were unexpectedly modified: %q (err=%v)", stillCustom, err)
+	}
+}
