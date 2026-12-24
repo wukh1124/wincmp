@@ -7,7 +7,65 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as cli$0 from "./internal/cli/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as config$0 from "./internal/config/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as redisexplorer$0 from "./internal/redisexplorer/models.js";
+
+/**
+ * CLIStatusSnapshot 封裝 CLI Shim 設定、當前已同步版本/別名、外部整合狀態與環境診斷
+ */
+export class CLIStatusSnapshot {
+    "settings": config$0.CLISettings;
+    "sync": cli$0.SyncResult;
+    "integrations": cli$0.IntegrationItem[];
+    "diagnosis": cli$0.EnvDiagnosis;
+
+    /** Creates a new CLIStatusSnapshot instance. */
+    constructor($$source: Partial<CLIStatusSnapshot> = {}) {
+        if (!("settings" in $$source)) {
+            this["settings"] = (new config$0.CLISettings());
+        }
+        if (!("sync" in $$source)) {
+            this["sync"] = (new cli$0.SyncResult());
+        }
+        if (!("integrations" in $$source)) {
+            this["integrations"] = [];
+        }
+        if (!("diagnosis" in $$source)) {
+            this["diagnosis"] = (new cli$0.EnvDiagnosis());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CLIStatusSnapshot instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CLIStatusSnapshot {
+        const $$createField0_0 = $$createType0;
+        const $$createField1_0 = $$createType1;
+        const $$createField2_0 = $$createType3;
+        const $$createField3_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("settings" in $$parsedSource) {
+            $$parsedSource["settings"] = $$createField0_0($$parsedSource["settings"]);
+        }
+        if ("sync" in $$parsedSource) {
+            $$parsedSource["sync"] = $$createField1_0($$parsedSource["sync"]);
+        }
+        if ("integrations" in $$parsedSource) {
+            $$parsedSource["integrations"] = $$createField2_0($$parsedSource["integrations"]);
+        }
+        if ("diagnosis" in $$parsedSource) {
+            $$parsedSource["diagnosis"] = $$createField3_0($$parsedSource["diagnosis"]);
+        }
+        return new CLIStatusSnapshot($$parsedSource as Partial<CLIStatusSnapshot>);
+    }
+}
 
 /**
  * LogEntry 描述一筆日誌記錄
@@ -108,7 +166,7 @@ export class ProjectDetectResult {
      * Creates a new ProjectDetectResult instance from a string or object.
      */
     static createFrom($$source: any = {}): ProjectDetectResult {
-        const $$createField1_0 = $$createType0;
+        const $$createField1_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("domains" in $$parsedSource) {
             $$parsedSource["domains"] = $$createField1_0($$parsedSource["domains"]);
@@ -140,7 +198,7 @@ export class RedisScanResult {
      * Creates a new RedisScanResult instance from a string or object.
      */
     static createFrom($$source: any = {}): RedisScanResult {
-        const $$createField0_0 = $$createType2;
+        const $$createField0_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("keys" in $$parsedSource) {
             $$parsedSource["keys"] = $$createField0_0($$parsedSource["keys"]);
@@ -176,8 +234,8 @@ export class ServicesStateSnapshot {
      * Creates a new ServicesStateSnapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): ServicesStateSnapshot {
-        const $$createField0_0 = $$createType3;
-        const $$createField1_0 = $$createType3;
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("statuses" in $$parsedSource) {
             $$parsedSource["statuses"] = $$createField0_0($$parsedSource["statuses"]);
@@ -190,7 +248,12 @@ export class ServicesStateSnapshot {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = redisexplorer$0.RedisKeyItem.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $Create.Map($Create.Any, $Create.Any);
+const $$createType0 = config$0.CLISettings.createFrom;
+const $$createType1 = cli$0.SyncResult.createFrom;
+const $$createType2 = cli$0.IntegrationItem.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = cli$0.EnvDiagnosis.createFrom;
+const $$createType5 = $Create.Array($Create.Any);
+const $$createType6 = redisexplorer$0.RedisKeyItem.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $Create.Map($Create.Any, $Create.Any);

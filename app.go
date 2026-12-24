@@ -338,6 +338,9 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 		// 掃描完成、恢復服務前，先校正 PHP 還原狀態並清掉殘留的舊版行程
 		a.reconcilePHPRestoreState()
 
+		// 自動同步 bin/cli 下的 PHP / Composer CLI Shim（確保版本升級後自動跟進）
+		a.syncCLIShimsOnScan()
+
 		// 恢復上次關閉前的服務狀態
 		a.restoreLastState()
 	}()

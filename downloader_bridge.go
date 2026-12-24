@@ -390,6 +390,11 @@ func (a *App) runDependencyDownloadPipeline(key string, item config.DependencyIt
 		// 這裡同步停掉它並清除還原狀態，避免留下看不到、也停不掉的幽靈行程。
 		a.reconcilePHPRestoreState()
 
+		// PHP 或 Composer 安裝/更新後，自動同步 bin/cli 下的所有 Shim
+		if strings.HasPrefix(key, "php") || key == "composer" {
+			a.syncCLIShimsOnScan()
+		}
+
 		// 若更新前該服務原本正在運行，安裝完成後自動以新版本重新啟動
 		if wasRunning {
 			a.restartDependencyAfterInstall(key)
@@ -890,8 +895,12 @@ func (a *App) UninstallDependency(key string) error {
 	}
 
 	// 重新掃描二進位服務目錄
+	scanner.InvalidateScanCache()
 	if scanRes, scanErr := scanner.ScanBinDir(a.baseDir); scanErr == nil {
 		a.scanRes = scanRes
+		if strings.HasPrefix(key, "php") || key == "composer" {
+			a.syncCLIShimsOnScan()
+		}
 	}
 	return nil
 }

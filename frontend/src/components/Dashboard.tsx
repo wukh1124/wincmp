@@ -4,12 +4,14 @@ import {
   GetConfig, SaveConfig, ScanServices, GetScanResult, GetServicesStateSnapshot,
   StartCaddy, StopCaddy, ReloadCaddy, StartMariaDB, StopMariaDB,
   StartMailpit, StopMailpit, StartRedis, StopRedis, RestartRedis, StartPHP, StopPHP,
-  CheckMissingCoreDependencies, EnablePHPRedisExtension
+  CheckMissingCoreDependencies, EnablePHPRedisExtension,
+  GetCLIStatus, SetDefaultCLIPHP
 } from '../../bindings/wincmp/app';
 import * as wincmpConfig from '../../bindings/wincmp/internal/config/models';
 import * as wincmpMain from '../../bindings/wincmp/models';
 import * as scanner from '../../bindings/wincmp/internal/scanner/models';
 import DependencyManager from './DependencyManager';
+import CLIManagerModal from './CLIManagerModal';
 import PhpLifecycleBadge from './PhpLifecycleBadge';
 import { buildPhpLifecycleIndex } from '../phpLifecycle';
 import { Events } from '@wailsio/runtime';
@@ -99,6 +101,10 @@ export default function Dashboard() {
   const [loadingServices, setLoadingServices] = useState<Record<string, boolean>>({});
   const [isScanning, setIsScanning] = useState(false);
   const [showDepManager, setShowDepManager] = useState(false);
+  const [showCLIManager, setShowCLIManager] = useState(false);
+  const [cliDefaultPHP, setCliDefaultPHP] = useState<string>('');
+  const [cliEnabled, setCliEnabled] = useState<boolean>(true);
+  const [switchingCLIBranch, setSwitchingCLIBranch] = useState<string | null>(null);
   const [missingCore, setMissingCore] = useState<{ caddy: boolean }>({ caddy: false });
   const [dismissedWarnings, setDismissedWarnings] = useState<Record<string, boolean>>({});
   const [isStartingWarningService, setIsStartingWarningService] = useState(false);
@@ -110,9 +116,18 @@ export default function Dashboard() {
     const handleDepsUpdated = () => {
       handleScan(false);
     };
+    const handleCLIUpdated = (ev: Event) => {
+      const snap = (ev as CustomEvent<wincmpMain.CLIStatusSnapshot>)?.detail;
+      if (snap) {
+        setCliDefaultPHP(snap.sync?.default_php || '');
+        setCliEnabled(!!snap.settings?.enabled);
+      }
+    };
     window.addEventListener('wincmp_deps_updated', handleDepsUpdated);
+    window.addEventListener('wincmp_cli_updated', handleCLIUpdated);
     return () => {
       window.removeEventListener('wincmp_deps_updated', handleDepsUpdated);
+      window.removeEventListener('wincmp_cli_updated', handleCLIUpdated);
     };
   }, []);
 
@@ -138,11 +153,12 @@ export default function Dashboard() {
     async function initData() {
       try {
         // 並行請求以大幅降低延遲，避免各 RPC 串行等待
-        const [cfg, scan, snap, missing] = await Promise.all([
+        const [cfg, scan, snap, missing, cliSnap] = await Promise.all([
           GetConfig(),
           GetScanResult(),
           GetServicesStateSnapshot(),
           CheckMissingCoreDependencies(),
+          GetCLIStatus().catch(() => null),
         ]);
         if (!active) return;
         cachedConfig = cfg;
@@ -152,6 +168,10 @@ export default function Dashboard() {
         setScanResult(scan);
         applySnapshot(snap);
         setMissingCore({ caddy: !!missing?.caddy });
+        if (cliSnap) {
+          setCliDefaultPHP(cliSnap.sync?.default_php || '');
+          setCliEnabled(!!cliSnap.settings?.enabled);
+        }
       } catch (err) {
         console.error("初始化資料失敗:", err);
       }
@@ -161,9 +181,16 @@ export default function Dashboard() {
     const unsubscribe = Events.On('services_status_changed', (ev: Events.WailsEvent) => {
       applySnapshot(ev?.data);
     });
+    const unsubscribeCLI = Events.On('cli_status_changed', (ev: Events.WailsEvent) => {
+      const data = ev?.data;
+      if (data && typeof data.default_php === 'string') {
+        setCliDefaultPHP(data.default_php);
+      }
+    });
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeCLI();
     };
   }, []);
 
@@ -770,9 +797,26 @@ export default function Dashboard() {
 
       {/* ─── PHP FastCGI ────────────────────────────────────── */}
       <div className="space-y-4 pt-2">
-        <div className="flex items-center gap-2 select-none border-b pb-2" style={{ borderColor: 'var(--border-soft)' }}>
-          <Server size={15} style={{ color: 'var(--status-ok)' }} />
-          <h3 className="font-bold text-sm" style={{ color: 'var(--fg)' }}>{t("PHP FastCGI 伺服器 (多端口負載平衡)")}</h3>
+        <div className="flex items-center justify-between gap-2 select-none border-b pb-2" style={{ borderColor: 'var(--border-soft)' }}>
+          <div className="flex items-center gap-2">
+            <Server size={15} style={{ color: 'var(--status-ok)' }} />
+            <h3 className="font-bold text-sm" style={{ color: 'var(--fg)' }}>{t("PHP FastCGI 伺服器 (多端口負載平衡)")}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCLIManager(true)}
+            className="btn-custom-hover px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer"
+            style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
+            title={t("管理 PHP CLI 預設版本、別名與 IDE / 終端機一鍵整合")}
+          >
+            <Terminal size={12} style={{ color: 'var(--accent)' }} />
+            <span>{t("CLI 環境整合")}</span>
+            {cliEnabled && cliDefaultPHP && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold" style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}>
+                php {cliDefaultPHP}
+              </span>
+            )}
+          </button>
         </div>
 
         {scanResult?.PHPList && scanResult.PHPList.length > 0 ? (
@@ -787,6 +831,8 @@ export default function Dashboard() {
               const startPort = php.PortBase || (30000 + parseInt(php.MajorMin.replace('.', '')) * 10);
               const endPort = startPort + configuredCount - 1;
               const portDisplay = configuredCount > 1 ? `${startPort} ~ ${endPort}` : `${startPort}`;
+              const isCLIDefault = cliEnabled && cliDefaultPHP === php.MajorMin;
+              const branchAlias = php.MajorMin ? `php${php.MajorMin.replace('.', '')}` : '';
 
               return (
                 <div key={`php-${idx}`} className="rounded-xl flex flex-col justify-between relative overflow-hidden transition-all duration-200" style={{ ...cardStyle, borderColor: running ? 'var(--border-strong)' : 'var(--border)' }}>
@@ -804,6 +850,45 @@ export default function Dashboard() {
 
                     <div className="space-y-1">
                       <p className="text-[11px]" style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{t("埠口: ")}{portDisplay}</p>
+                      <div className="flex items-center justify-between gap-2 pt-0.5 select-none">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isCLIDefault ? (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}>
+                              {t("CLI 預設")}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={switchingCLIBranch === php.MajorMin}
+                              onClick={async () => {
+                                setSwitchingCLIBranch(php.MajorMin);
+                                try {
+                                  const nextSnap = await SetDefaultCLIPHP(php.MajorMin);
+                                  if (nextSnap) {
+                                    setCliDefaultPHP(nextSnap.sync?.default_php || php.MajorMin);
+                                    setCliEnabled(true);
+                                    window.dispatchEvent(new CustomEvent('wincmp_cli_updated', { detail: nextSnap }));
+                                  }
+                                } catch (err) {
+                                  (window as any).customAlert(`${t("切換預設 PHP 失敗")}: ${err}`);
+                                } finally {
+                                  setSwitchingCLIBranch(null);
+                                }
+                              }}
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded transition cursor-pointer hover:opacity-80 disabled:opacity-50"
+                              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
+                              title={t("將終端機預設 php 指令切換為 PHP %s", php.MajorMin)}
+                            >
+                              {switchingCLIBranch === php.MajorMin ? t("切換中...") : t("設為 CLI 預設")}
+                            </button>
+                          )}
+                          {branchAlias && (
+                            <span className="text-[10px] font-mono" style={{ color: 'var(--meta)' }}>
+                              {isCLIDefault ? `php / ${branchAlias}` : branchAlias}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                       {(php as any).RedisStatus === 'enabled' && (
                         <p className="text-[11px] font-medium" style={{ color: 'var(--status-ok)' }}>
                           {t("Redis 擴充: 已啟用")}
@@ -879,6 +964,14 @@ export default function Dashboard() {
 
 
       <DependencyManager isOpen={showDepManager} onClose={() => setShowDepManager(false)} onInstalled={() => handleScan(false)} />
+      <CLIManagerModal
+        isOpen={showCLIManager}
+        onClose={() => setShowCLIManager(false)}
+        onChanged={(snap) => {
+          setCliDefaultPHP(snap.sync?.default_php || '');
+          setCliEnabled(!!snap.settings?.enabled);
+        }}
+      />
     </div>
   );
 }

@@ -141,12 +141,13 @@ func (a *App) SaveConfig(newCfg *config.WincmpConfig) error {
 	}
 
 	a.saveStateMu.Lock()
-	// 保留後端維護的服務運行狀態與更新檢查標記，防止前端持有舊設定快照時整包覆寫遺失
+	// 保留後端維護的服務運行狀態、更新檢查標記與 CLI 專屬設定，防止前端持有舊設定快照時整包覆寫遺失
 	if a.appCfg != nil {
 		newCfg.Global.LastServiceState = a.appCfg.Global.LastServiceState.Clone()
 		newCfg.Global.LastCheckUpdateTime = a.appCfg.Global.LastCheckUpdateTime
 		newCfg.Global.HasUpdateAvailable = a.appCfg.Global.HasUpdateAvailable
 		newCfg.Global.LatestUpdateVersion = a.appCfg.Global.LatestUpdateVersion
+		newCfg.Global.CLI = a.appCfg.Global.CLI.Clone()
 	}
 
 	a.appCfg = newCfg
@@ -202,6 +203,7 @@ func (a *App) ScanServices() (*scanner.ScanResult, error) {
 	a.scanMu.Lock()
 	a.scanRes = res
 	a.scanMu.Unlock()
+	a.syncCLIShimsOnScan()
 	return res, nil
 }
 
@@ -227,6 +229,8 @@ func (a *App) EnablePHPRedisExtension() error {
 		return fmt.Errorf("%s: %w", i18n.T("啟用 Redis 擴充失敗"), err)
 	}
 	scanner.InvalidateScanCache()
+	// 同步刷新 CLI .runtime/php.ini 讓終端 PHP 立即載入 Redis 擴充
+	a.syncCLIShimsOnScan()
 	return nil
 }
 
@@ -501,6 +505,9 @@ func (a *App) StartPHP(version string) error {
 	if err := a.procMgr.StartPHPCGI(*targetPHP); err != nil {
 		return fmt.Errorf(i18n.T("啟動 PHP-CGI %s 失敗: %w"), version, err)
 	}
+
+	// StartPHPCGI 會確保 conf/ssl/cacert.pem 就緒，順帶刷新 CLI .runtime/php.ini 的 CA 絕對路徑
+	a.syncCLIShimsOnScan()
 
 	a.saveLastServiceState()
 

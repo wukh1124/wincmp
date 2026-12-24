@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Save, FolderOpen, Shield, Database, Mail, Languages, Info, FileText, Palette, Check, Lock, Zap } from 'lucide-react';
-import { GetConfig, SaveConfig, SelectFolder, OpenFolder, OpenSystemConfigFile } from '../../bindings/wincmp/app';
+import { Settings as SettingsIcon, Save, FolderOpen, Shield, Database, Mail, Languages, Info, FileText, Palette, Check, Lock, Zap, Terminal } from 'lucide-react';
+import { GetConfig, SaveConfig, SelectFolder, OpenFolder, OpenSystemConfigFile, GetCLIStatus } from '../../bindings/wincmp/app';
+import * as wincmpMain from '../../bindings/wincmp/models';
 import { logStore } from './logStore';
 import { t, useLanguage, setLanguage, getLanguage } from '../i18n';
 import { useTheme, THEMES, ThemeId } from './ThemeContext';
+import CLIManagerModal from './CLIManagerModal';
 
 export default function Settings() {
   useLanguage(); // 訂閱語系變更
@@ -12,15 +14,21 @@ export default function Settings() {
   const [config, setConfig] = useState<any>(null);
   const [originalConfig, setOriginalConfig] = useState<any>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [showCLIManager, setShowCLIManager] = useState(false);
+  const [cliSnapshot, setCliSnapshot] = useState<wincmpMain.CLIStatusSnapshot | null>(null);
 
   useEffect(() => {
     async function loadConfig() {
       try {
-        const cfg = await GetConfig();
+        const [cfg, cliSnap] = await Promise.all([
+          GetConfig(),
+          GetCLIStatus().catch(() => null),
+        ]);
         setConfig(cfg);
         // 深度複製設定作為比對基準線
         setOriginalConfig(JSON.parse(JSON.stringify(cfg)));
         (window as any).isSettingsDirty = false;
+        if (cliSnap) setCliSnapshot(cliSnap);
       } catch (err) {
         console.error("載入設定檔失敗:", err);
       }
@@ -459,7 +467,49 @@ export default function Settings() {
             </div>
           </div>
 
-          {/* 4. 快速編輯系統設定檔 */}
+          {/* 4. PHP CLI 與終端機整合入口 */}
+          <div className="rounded-xl p-5 space-y-4 flex flex-col justify-between" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="space-y-3">
+              <h3 className="font-bold text-sm flex items-center gap-2 pb-3 select-none" style={{ color: 'var(--fg)', borderBottom: '1px solid var(--border)' }}>
+                <Terminal size={14} style={{ color: 'var(--accent)' }} /> {t("PHP CLI 與終端機整合")}
+              </h3>
+              <p className="text-[11px] select-none font-medium" style={{ color: 'var(--meta)' }}>
+                {t("統一管理 bin/cli 內的 PHP 與 Composer Shim、自訂版本別名（php82 / php85），並一鍵寫入 IDE settings.json 或 PowerShell Profile。")}
+              </p>
+
+              <div className="p-3 rounded-xl space-y-1.5 text-[11px]" style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border-soft)' }}>
+                <div className="flex items-center justify-between">
+                  <span style={{ color: 'var(--muted)' }}>{t("目前預設 PHP CLI")}</span>
+                  <span className="font-mono font-bold" style={{ color: 'var(--fg)' }}>
+                    {cliSnapshot?.sync?.default_php
+                      ? `PHP ${cliSnapshot.sync.default_php} (${cliSnapshot.sync.default_version})`
+                      : t("未設定")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span style={{ color: 'var(--muted)' }}>{t("已整合 IDE / 終端機")}</span>
+                  <span className="font-semibold" style={{ color: 'var(--status-ok)' }}>
+                    {t("%s 個項目", (cliSnapshot?.integrations || []).filter(i => i.status === 'integrated').length)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span style={{ color: 'var(--muted)' }}>{t("終端切換指令")}</span>
+                  <span className="font-mono" style={{ color: 'var(--fg-2)' }}>wincmp-php use 8.5</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCLIManager(true)}
+              className="w-full py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-on)' }}
+            >
+              <Terminal size={14} /> {t("管理 CLI 與 IDE 整合")}
+            </button>
+          </div>
+
+          {/* 5. 快速編輯系統設定檔 */}
           <div className="rounded-xl p-5 space-y-4" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
             <h3 className="font-bold text-sm flex items-center gap-2 pb-3 select-none" style={{ color: 'var(--fg)', borderBottom: '1px solid var(--border)' }}>
               <FileText size={14} style={{ color: 'var(--status-warn)' }} /> {t("系統設定檔案快速捷徑")}
@@ -568,6 +618,11 @@ export default function Settings() {
           </div>
         </div>
       </div>
+      <CLIManagerModal
+        isOpen={showCLIManager}
+        onClose={() => setShowCLIManager(false)}
+        onChanged={(snap) => setCliSnapshot(snap)}
+      />
     </div>
   );
 }

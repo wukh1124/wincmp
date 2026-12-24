@@ -6,6 +6,73 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * CLISettings 控制 WinCMP 本機 CLI Shim (bin/cli) 與外部終端／IDE 整合設定
+ * 結構預留未來擴充其他工具（如 Node.js）之欄位空間，第一版實作 PHP 與 Composer
+ */
+export class CLISettings {
+    /**
+     * 是否啟用 bin/cli Shim 自動同步
+     */
+    "enabled": boolean;
+
+    /**
+     * 預設 PHP 分支 (Major.Minor，如 "8.2")；空值時自動選取最新版
+     */
+    "default_php"?: string;
+
+    /**
+     * 是否同步提供 composer shim
+     */
+    "include_composer": boolean;
+
+    /**
+     * 是否自動產生各分支別名 (php82, php85 等)
+     */
+    "auto_branch_alias": boolean;
+
+    /**
+     * 使用者自訂 PHP 別名 -> Major.Minor (如 "php-legacy": "7.4")
+     */
+    "custom_aliases"?: { [_ in string]?: string };
+
+    /**
+     * 使用者手動新增的自訂 IDE settings.json 路徑清單
+     */
+    "custom_ide_settings"?: string[];
+
+    /** Creates a new CLISettings instance. */
+    constructor($$source: Partial<CLISettings> = {}) {
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+        if (!("include_composer" in $$source)) {
+            this["include_composer"] = false;
+        }
+        if (!("auto_branch_alias" in $$source)) {
+            this["auto_branch_alias"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CLISettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CLISettings {
+        const $$createField4_0 = $$createType0;
+        const $$createField5_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("custom_aliases" in $$parsedSource) {
+            $$parsedSource["custom_aliases"] = $$createField4_0($$parsedSource["custom_aliases"]);
+        }
+        if ("custom_ide_settings" in $$parsedSource) {
+            $$parsedSource["custom_ide_settings"] = $$createField5_0($$parsedSource["custom_ide_settings"]);
+        }
+        return new CLISettings($$parsedSource as Partial<CLISettings>);
+    }
+}
+
+/**
  * DependencyConfig 對應 dependencies.json 的結構，儲存所有依賴項
  */
 export type DependencyConfig = { [_ in string]?: DependencyItem };
@@ -125,6 +192,7 @@ export class GlobalConfig {
      */
     "auto_check_update_hours": number;
     "php"?: PHPSettings;
+    "cli"?: CLISettings;
     "mariadb_external": boolean;
     "mariadb_basedir": string;
     "mariadb_datadir": string;
@@ -263,14 +331,18 @@ export class GlobalConfig {
      * Creates a new GlobalConfig instance from a string or object.
      */
     static createFrom($$source: any = {}): GlobalConfig {
-        const $$createField10_0 = $$createType0;
-        const $$createField22_0 = $$createType1;
+        const $$createField10_0 = $$createType2;
+        const $$createField22_0 = $$createType3;
+        const $$createField23_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("last_service_state" in $$parsedSource) {
             $$parsedSource["last_service_state"] = $$createField10_0($$parsedSource["last_service_state"]);
         }
         if ("php" in $$parsedSource) {
             $$parsedSource["php"] = $$createField22_0($$parsedSource["php"]);
+        }
+        if ("cli" in $$parsedSource) {
+            $$parsedSource["cli"] = $$createField23_0($$parsedSource["cli"]);
         }
         return new GlobalConfig($$parsedSource as Partial<GlobalConfig>);
     }
@@ -315,7 +387,7 @@ export class LastServiceState {
      * Creates a new LastServiceState instance from a string or object.
      */
     static createFrom($$source: any = {}): LastServiceState {
-        const $$createField4_0 = $$createType2;
+        const $$createField4_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("php" in $$parsedSource) {
             $$parsedSource["php"] = $$createField4_0($$parsedSource["php"]);
@@ -354,7 +426,7 @@ export class PHPSettings {
      * Creates a new PHPSettings instance from a string or object.
      */
     static createFrom($$source: any = {}): PHPSettings {
-        const $$createField1_0 = $$createType3;
+        const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("processes" in $$parsedSource) {
             $$parsedSource["processes"] = $$createField1_0($$parsedSource["processes"]);
@@ -460,7 +532,7 @@ export class ProjectConfig {
      * Creates a new ProjectConfig instance from a string or object.
      */
     static createFrom($$source: any = {}): ProjectConfig {
-        const $$createField2_0 = $$createType4;
+        const $$createField2_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("domains" in $$parsedSource) {
             $$parsedSource["domains"] = $$createField2_0($$parsedSource["domains"]);
@@ -492,8 +564,8 @@ export class WincmpConfig {
      * Creates a new WincmpConfig instance from a string or object.
      */
     static createFrom($$source: any = {}): WincmpConfig {
-        const $$createField0_0 = $$createType5;
-        const $$createField1_0 = $$createType7;
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("global" in $$parsedSource) {
             $$parsedSource["global"] = $$createField0_0($$parsedSource["global"]);
@@ -506,11 +578,13 @@ export class WincmpConfig {
 }
 
 // Private type creation functions
-const $$createType0 = LastServiceState.createFrom;
-const $$createType1 = PHPSettings.createFrom;
-const $$createType2 = $Create.Map($Create.Any, $Create.Any);
-const $$createType3 = $Create.Map($Create.Any, $Create.Any);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = GlobalConfig.createFrom;
-const $$createType6 = ProjectConfig.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType0 = $Create.Map($Create.Any, $Create.Any);
+const $$createType1 = $Create.Array($Create.Any);
+const $$createType2 = LastServiceState.createFrom;
+const $$createType3 = PHPSettings.createFrom;
+const $$createType4 = CLISettings.createFrom;
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = $Create.Map($Create.Any, $Create.Any);
+const $$createType7 = GlobalConfig.createFrom;
+const $$createType8 = ProjectConfig.createFrom;
+const $$createType9 = $Create.Array($$createType8);

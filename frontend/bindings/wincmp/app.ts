@@ -37,11 +37,29 @@ import * as updater$0 from "./internal/updater/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AddCustomIDESettings 彈出系統檔案選擇器，讓使用者手動加入自訂 VS Code 系 IDE 的 settings.json
+ */
+export function AddCustomIDESettings(): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(3076416736).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * ApplyCLIIntegration 對指定 IDE、Shell Profile 或使用者 PATH 一鍵套用（或更新）WinCMP CLI 路徑
+ */
+export function ApplyCLIIntegration(integrationID: string): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(196933207, integrationID).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * CheckMissingCoreDependencies 檢查核心依賴 (Caddy) 是否缺失
  */
 export function CheckMissingCoreDependencies(): $CancellablePromise<{ [_ in string]?: boolean }> {
     return $Call.ByID(3126268099).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType2($result);
     });
 }
 
@@ -50,7 +68,7 @@ export function CheckMissingCoreDependencies(): $CancellablePromise<{ [_ in stri
  */
 export function CheckNewVersion(force: boolean): $CancellablePromise<updater$0.ReleaseInfo | null> {
     return $Call.ByID(4256380929, force).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -59,7 +77,7 @@ export function CheckNewVersion(force: boolean): $CancellablePromise<updater$0.R
  */
 export function CheckPortConflicts(): $CancellablePromise<{ [_ in string]?: boolean }> {
     return $Call.ByID(794417531).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType2($result);
     });
 }
 
@@ -75,7 +93,7 @@ export function ClearComposerHistory(projName: string): $CancellablePromise<void
  */
 export function DetectProjectPath(path: string): $CancellablePromise<$models.ProjectDetectResult | null> {
     return $Call.ByID(2704001692, path).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -98,7 +116,7 @@ export function EnablePHPRedisExtension(): $CancellablePromise<void> {
  */
 export function FetchRemoteDependencies(): $CancellablePromise<config$0.DependencyConfig> {
     return $Call.ByID(3558503692).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -110,11 +128,20 @@ export function GetAppVersion(): $CancellablePromise<string> {
 }
 
 /**
+ * GetCLIStatus 取得最新 PHP CLI Shim 狀態、別名清單、外部整合狀態與環境衝突診斷
+ */
+export function GetCLIStatus(): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(2279903957).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * GetCategoryLogFilePath 取得指定分類當天日誌檔路徑（含存在與否）
  */
 export function GetCategoryLogFilePath(category: string, subCategory: string): $CancellablePromise<$models.LogFileInfo | null> {
     return $Call.ByID(4114506238, category, subCategory).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType11($result);
     });
 }
 
@@ -124,7 +151,7 @@ export function GetCategoryLogFilePath(category: string, subCategory: string): $
  */
 export function GetCategoryLogs(category: string, subCategory: string): $CancellablePromise<$models.LogEntry[]> {
     return $Call.ByID(3149691088, category, subCategory).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType13($result);
     });
 }
 
@@ -133,7 +160,7 @@ export function GetCategoryLogs(category: string, subCategory: string): $Cancell
  */
 export function GetComposerHistory(projName: string, offset: number, limit: number): $CancellablePromise<composer$0.HistoryPage | null> {
     return $Call.ByID(1397891419, projName, offset, limit).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType15($result);
     });
 }
 
@@ -142,7 +169,7 @@ export function GetComposerHistory(projName: string, offset: number, limit: numb
  */
 export function GetConfig(): $CancellablePromise<config$0.WincmpConfig | null> {
     return $Call.ByID(1200034045).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType17($result);
     });
 }
 
@@ -158,7 +185,7 @@ export function GetDefaultCommandTemplate(typeID: string, runtimeType: string): 
  */
 export function GetDependencyConfig(): $CancellablePromise<config$0.DependencyConfig> {
     return $Call.ByID(3286323684).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -167,7 +194,7 @@ export function GetDependencyConfig(): $CancellablePromise<config$0.DependencyCo
  */
 export function GetDetailedResources(): $CancellablePromise<resource$0.DetailedResources> {
     return $Call.ByID(1775252040).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType18($result);
     });
 }
 
@@ -176,7 +203,7 @@ export function GetDetailedResources(): $CancellablePromise<resource$0.DetailedR
  */
 export function GetPortOccupiedProcess(port: number): $CancellablePromise<process$0.OccupiedProcessInfo | null> {
     return $Call.ByID(1970459577, port).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -185,7 +212,7 @@ export function GetPortOccupiedProcess(port: number): $CancellablePromise<proces
  */
 export function GetReleaseNotesByTag(tag: string): $CancellablePromise<updater$0.ReleaseHistoryItem | null> {
     return $Call.ByID(1772771896, tag).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -194,7 +221,7 @@ export function GetReleaseNotesByTag(tag: string): $CancellablePromise<updater$0
  */
 export function GetScanResult(): $CancellablePromise<scanner$0.ScanResult | null> {
     return $Call.ByID(1494964159).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -203,7 +230,7 @@ export function GetScanResult(): $CancellablePromise<scanner$0.ScanResult | null
  */
 export function GetServicesStateSnapshot(): $CancellablePromise<$models.ServicesStateSnapshot> {
     return $Call.ByID(2803797776).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType25($result);
     });
 }
 
@@ -212,7 +239,7 @@ export function GetServicesStateSnapshot(): $CancellablePromise<$models.Services
  */
 export function GetServicesStatus(): $CancellablePromise<{ [_ in string]?: boolean }> {
     return $Call.ByID(1985427717).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType2($result);
     });
 }
 
@@ -242,6 +269,13 @@ export function IsServiceRunning(serviceKey: string): $CancellablePromise<boolea
  */
 export function KillProcessByPort(port: number): $CancellablePromise<void> {
     return $Call.ByID(1588235840, port);
+}
+
+/**
+ * OpenCLIShimDir 在系統檔案總管中開啟 <WinCMP>/bin/cli 目錄
+ */
+export function OpenCLIShimDir(): $CancellablePromise<void> {
+    return $Call.ByID(3444675615);
 }
 
 /**
@@ -305,7 +339,7 @@ export function OpenSystemConfigFile(targetType: string): $CancellablePromise<vo
  */
 export function QueryDatabases(): $CancellablePromise<string[]> {
     return $Call.ByID(2387258199).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -314,7 +348,7 @@ export function QueryDatabases(): $CancellablePromise<string[]> {
  */
 export function QueryTables(schema: string): $CancellablePromise<string[]> {
     return $Call.ByID(3772478234, schema).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -323,7 +357,7 @@ export function QueryTables(schema: string): $CancellablePromise<string[]> {
  */
 export function RedisGetDBList(): $CancellablePromise<redisexplorer$0.RedisDBInfo[]> {
     return $Call.ByID(3569170606).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType28($result);
     });
 }
 
@@ -332,7 +366,7 @@ export function RedisGetDBList(): $CancellablePromise<redisexplorer$0.RedisDBInf
  */
 export function RedisGetKeyDetail(db: number, key: string): $CancellablePromise<redisexplorer$0.RedisKeyDetail | null> {
     return $Call.ByID(3651726390, db, key).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType30($result);
     });
 }
 
@@ -348,7 +382,7 @@ export function RedisPing(): $CancellablePromise<boolean> {
  */
 export function RedisScanKeys(db: number, cursor: number, match: string, count: number): $CancellablePromise<$models.RedisScanResult | null> {
     return $Call.ByID(2318223685, db, cursor, match, count).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType32($result);
     });
 }
 
@@ -357,7 +391,7 @@ export function RedisScanKeys(db: number, cursor: number, match: string, count: 
  */
 export function RefreshDetailedResources(): $CancellablePromise<resource$0.DetailedResources> {
     return $Call.ByID(3710582433).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType18($result);
     });
 }
 
@@ -366,6 +400,24 @@ export function RefreshDetailedResources(): $CancellablePromise<resource$0.Detai
  */
 export function ReloadCaddy(): $CancellablePromise<void> {
     return $Call.ByID(2787117415);
+}
+
+/**
+ * RemoveCLIIntegration 從指定 IDE、Shell Profile 或使用者 PATH 乾淨移除 WinCMP CLI 路徑
+ */
+export function RemoveCLIIntegration(integrationID: string): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(2385902993, integrationID).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * RemoveCustomIDESettings 從自訂清單移除指定的 IDE settings.json 路徑（保留檔案本身不動）
+ */
+export function RemoveCustomIDESettings(settingsPath: string): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(2768811367, settingsPath).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -412,6 +464,15 @@ export function RunComposerCommand(projName: string, composerVer: string, args: 
 }
 
 /**
+ * SaveCLISettings 驗證並儲存 PHP CLI 設定（含自訂別名、Composer 開關等），同時重建 Shim
+ */
+export function SaveCLISettings(newSettings: config$0.CLISettings): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(4020729415, newSettings).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * SaveConfig 將新的設定檔寫入記憶體並持久化保存到 conf/wincmp.json
  */
 export function SaveConfig(newCfg: config$0.WincmpConfig | null): $CancellablePromise<void> {
@@ -432,7 +493,7 @@ export function SaveQuickSettings(theme: string, language: string, fontSize: str
  */
 export function ScanServices(): $CancellablePromise<scanner$0.ScanResult | null> {
     return $Call.ByID(739416608).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -448,6 +509,15 @@ export function SelectFolder(): $CancellablePromise<string> {
  */
 export function SendTerminalInput(sessionID: string, data: string): $CancellablePromise<void> {
     return $Call.ByID(180551177, sessionID, data);
+}
+
+/**
+ * SetDefaultCLIPHP 切換預設 PHP CLI 分支（如 "8.2", "8.5"），即時更新 .active_php 與設定檔
+ */
+export function SetDefaultCLIPHP(majorMin: string): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(2390051042, majorMin).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -577,6 +647,15 @@ export function StopTerminalSession(sessionID: string): $CancellablePromise<void
 }
 
 /**
+ * SyncCLIShims 手動強制重新掃描並同步 bin/cli 下所有受管 Shim
+ */
+export function SyncCLIShims(): $CancellablePromise<$models.CLIStatusSnapshot | null> {
+    return $Call.ByID(1042970122).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * UninstallDependency 移除指定本機已安裝的依賴
  */
 export function UninstallDependency(key: string): $CancellablePromise<void> {
@@ -584,39 +663,41 @@ export function UninstallDependency(key: string): $CancellablePromise<void> {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Map($Create.Any, $Create.Any);
-const $$createType1 = updater$0.ReleaseInfo.createFrom;
-const $$createType2 = $Create.Nullable($$createType1);
-const $$createType3 = $models.ProjectDetectResult.createFrom;
+const $$createType0 = $models.CLIStatusSnapshot.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = $Create.Map($Create.Any, $Create.Any);
+const $$createType3 = updater$0.ReleaseInfo.createFrom;
 const $$createType4 = $Create.Nullable($$createType3);
-var $$createType5 = (function $$initCreateType5(...args: any[]): any {
-    if ($$createType5 === $$initCreateType5) {
-        $$createType5 = $$createType7;
+const $$createType5 = $models.ProjectDetectResult.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+var $$createType7 = (function $$initCreateType7(...args: any[]): any {
+    if ($$createType7 === $$initCreateType7) {
+        $$createType7 = $$createType9;
     }
-    return $$createType5(...args);
+    return $$createType7(...args);
 });
-const $$createType6 = config$0.DependencyItem.createFrom;
-const $$createType7 = $Create.Map($Create.Any, $$createType6);
-const $$createType8 = $models.LogFileInfo.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = $models.LogEntry.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = composer$0.HistoryPage.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = config$0.WincmpConfig.createFrom;
+const $$createType8 = config$0.DependencyItem.createFrom;
+const $$createType9 = $Create.Map($Create.Any, $$createType8);
+const $$createType10 = $models.LogFileInfo.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = $models.LogEntry.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = composer$0.HistoryPage.createFrom;
 const $$createType15 = $Create.Nullable($$createType14);
-const $$createType16 = resource$0.DetailedResources.createFrom;
-const $$createType17 = process$0.OccupiedProcessInfo.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = updater$0.ReleaseHistoryItem.createFrom;
+const $$createType16 = config$0.WincmpConfig.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = resource$0.DetailedResources.createFrom;
+const $$createType19 = process$0.OccupiedProcessInfo.createFrom;
 const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = scanner$0.ScanResult.createFrom;
+const $$createType21 = updater$0.ReleaseHistoryItem.createFrom;
 const $$createType22 = $Create.Nullable($$createType21);
-const $$createType23 = $models.ServicesStateSnapshot.createFrom;
-const $$createType24 = $Create.Array($Create.Any);
-const $$createType25 = redisexplorer$0.RedisDBInfo.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = redisexplorer$0.RedisKeyDetail.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = $models.RedisScanResult.createFrom;
+const $$createType23 = scanner$0.ScanResult.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = $models.ServicesStateSnapshot.createFrom;
+const $$createType26 = $Create.Array($Create.Any);
+const $$createType27 = redisexplorer$0.RedisDBInfo.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = redisexplorer$0.RedisKeyDetail.createFrom;
 const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = $models.RedisScanResult.createFrom;
+const $$createType32 = $Create.Nullable($$createType31);

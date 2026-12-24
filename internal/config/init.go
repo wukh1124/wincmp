@@ -327,16 +327,27 @@ func PreparePHPCLIRuntimeDir(baseDir, phpDir string) string {
 
 	extDir := filepath.ToSlash(filepath.Join(phpDir, "ext"))
 	cacertPath := filepath.Join(baseDir, "conf", "ssl", "cacert.pem")
+	_, cacertErr := os.Stat(cacertPath)
+	hasCacert := cacertErr == nil
+
+	// 若尚未下載 cacert.pem，先註解主 php.ini 中的相對路徑 openssl.cafile / curl.cainfo，
+	// 避免在其他專案目錄執行 PHP CLI 時因找不到相對路徑 conf/ssl/cacert.pem 而報錯。
+	baseContent := string(data)
+	if !hasCacert {
+		baseContent = commentRelativeCADirectives(baseContent)
+	}
+
 	var extra strings.Builder
 	extra.WriteString("\n; === WinCMP CLI Runtime Overrides ===\n")
+	extra.WriteString("[PHP]\n")
 	extra.WriteString("extension_dir = \"" + extDir + "\"\n")
-	if _, err := os.Stat(cacertPath); err == nil {
+	if hasCacert {
 		caSlash := filepath.ToSlash(cacertPath)
 		extra.WriteString("openssl.cafile = \"" + caSlash + "\"\n")
 		extra.WriteString("curl.cainfo = \"" + caSlash + "\"\n")
 	}
 
-	rendered := string(data) + extra.String()
+	rendered := baseContent + extra.String()
 	targetIni := filepath.Join(cliDir, "php.ini")
 	if existing, err := os.ReadFile(targetIni); err != nil || string(existing) != rendered {
 		if err := os.WriteFile(targetIni, []byte(rendered), 0644); err != nil {
@@ -344,6 +355,34 @@ func PreparePHPCLIRuntimeDir(baseDir, phpDir string) string {
 		}
 	}
 	return cliDir
+}
+
+// commentRelativeCADirectives 註解 php.ini 中指向相對路徑的 openssl.cafile 與 curl.cainfo
+func commentRelativeCADirectives(content string) string {
+	lineEnding := "\n"
+	if strings.Contains(content, "\r\n") {
+		lineEnding = "\r\n"
+	}
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, ";") || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		eqIdx := strings.IndexByte(trimmed, '=')
+		if eqIdx <= 0 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(trimmed[:eqIdx]))
+		if key != "openssl.cafile" && key != "curl.cainfo" {
+			continue
+		}
+		val := strings.Trim(strings.TrimSpace(trimmed[eqIdx+1:]), `"'`)
+		if val != "" && !filepath.IsAbs(val) {
+			lines[i] = "; [WinCMP] omitted relative CA path (cacert.pem not downloaded yet): " + trimmed
+		}
+	}
+	return strings.Join(lines, lineEnding)
 }
 
 func parseActivePHPExtensionName(line string) (string, bool) {

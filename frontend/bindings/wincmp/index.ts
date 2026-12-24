@@ -7,6 +7,7 @@ export {
 };
 
 export {
+    CLIStatusSnapshot,
     LogEntry,
     LogFileInfo,
     ProjectDetectResult,

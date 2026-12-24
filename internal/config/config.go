@@ -50,6 +50,7 @@ type GlobalConfig struct {
 	AutoCheckUpdateHours int    `json:"auto_check_update_hours"` // 自動檢查間隔（小時），預設 6
 
 	PHP PHPSettings `json:"php,omitempty"`
+	CLI CLISettings `json:"cli,omitempty"`
 
 	MariaDBExternal bool   `json:"mariadb_external"`
 	MariaDBBasedir  string `json:"mariadb_basedir"`
@@ -95,6 +96,42 @@ func (s LastServiceState) Clone() LastServiceState {
 type PHPSettings struct {
 	ProcessesPerVersion int            `json:"processes_per_version"` // 預設值 (例如 3)
 	Processes           map[string]int `json:"processes"`             // 個別版本設定 (key 為 Minor Version, 如 "8.2")
+}
+
+// CLISettings 控制 WinCMP 本機 CLI Shim (bin/cli) 與外部終端／IDE 整合設定
+// 結構預留未來擴充其他工具（如 Node.js）之欄位空間，第一版實作 PHP 與 Composer
+type CLISettings struct {
+	Enabled           bool              `json:"enabled"`                       // 是否啟用 bin/cli Shim 自動同步
+	DefaultPHP        string            `json:"default_php,omitempty"`         // 預設 PHP 分支 (Major.Minor，如 "8.2")；空值時自動選取最新版
+	IncludeComposer   bool              `json:"include_composer"`              // 是否同步提供 composer shim
+	AutoBranchAlias   bool              `json:"auto_branch_alias"`             // 是否自動產生各分支別名 (php82, php85 等)
+	CustomAliases     map[string]string `json:"custom_aliases,omitempty"`      // 使用者自訂 PHP 別名 -> Major.Minor (如 "php-legacy": "7.4")
+	CustomIDESettings []string          `json:"custom_ide_settings,omitempty"` // 使用者手動新增的自訂 IDE settings.json 路徑清單
+}
+
+// DefaultCLISettings 回傳預設的 CLI 設定
+func DefaultCLISettings() CLISettings {
+	return CLISettings{
+		Enabled:         true,
+		IncludeComposer: true,
+		AutoBranchAlias: true,
+	}
+}
+
+// Clone 深度複製 CLISettings，避免共用 map/slice 參考
+func (c CLISettings) Clone() CLISettings {
+	cloned := c
+	if c.CustomAliases != nil {
+		cloned.CustomAliases = make(map[string]string, len(c.CustomAliases))
+		for k, v := range c.CustomAliases {
+			cloned.CustomAliases[k] = v
+		}
+	}
+	if c.CustomIDESettings != nil {
+		cloned.CustomIDESettings = make([]string, len(c.CustomIDESettings))
+		copy(cloned.CustomIDESettings, c.CustomIDESettings)
+	}
+	return cloned
 }
 
 // ProjectConfig 單一專案設定
@@ -266,6 +303,11 @@ func Load(path string) (*WincmpConfig, error) {
 	// 向後相容：若舊版 wincmp.json 中不含 "auto_check_update" 欄位，預設為開啟
 	if !strings.Contains(string(data), "auto_check_update") {
 		cfg.Global.AutoCheckUpdate = true
+	}
+
+	// 向後相容：若舊版 wincmp.json 中不含 "cli" 欄位，套用預設啟用配置
+	if !strings.Contains(string(data), `"cli"`) {
+		cfg.Global.CLI = DefaultCLISettings()
 	}
 
 	return &cfg, nil
