@@ -288,3 +288,85 @@ func TestBuildRuntimeCommand_LaravelWebSocket(t *testing.T) {
 		t.Error("expected IsRuntimeTypeNeedEnvCheck(php) to be true")
 	}
 }
+
+func TestIsPythonRuntime(t *testing.T) {
+	cases := []struct {
+		name string
+		proj config.ProjectConfig
+		cmd  string
+		want bool
+	}{
+		{
+			name: "runtime_type_python",
+			proj: config.ProjectConfig{RuntimeType: preset.RuntimePython},
+			cmd:  "uvicorn main:app",
+			want: true,
+		},
+		{
+			name: "project_type_python_custom_cmd",
+			proj: config.ProjectConfig{Type: preset.TypePythonFastAPI, RuntimeType: preset.RuntimeCustom},
+			cmd:  "uvicorn main:app --port 8000",
+			want: true,
+		},
+		{
+			name: "custom_cmd_python_exe",
+			proj: config.ProjectConfig{Type: preset.TypeCustom, RuntimeType: preset.RuntimeCustom},
+			cmd:  `"C:\Users\NP\AppData\Local\Programs\Python\Python312\python.exe" -m http.server 8001`,
+			want: true,
+		},
+		{
+			name: "custom_cmd_py_launcher",
+			proj: config.ProjectConfig{Type: preset.TypeCustom, RuntimeType: preset.RuntimeCustom},
+			cmd:  "py -3 -m http.server 8001",
+			want: true,
+		},
+		{
+			name: "node_project",
+			proj: config.ProjectConfig{Type: preset.TypeVite, RuntimeType: preset.RuntimeNode},
+			cmd:  "npm run dev",
+			want: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isPythonRuntime(tc.proj, tc.cmd); got != tc.want {
+				t.Errorf("isPythonRuntime(%s) = %v, want %v", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestApplyPythonUTF8Env(t *testing.T) {
+	base := []string{
+		"PATH=C:\\Windows\\System32",
+		"pythonutf8=0",
+		"PYTHONIOENCODING=cp950",
+		"CUSTOM_VAR=ok",
+	}
+
+	got := applyPythonUTF8Env(base)
+
+	var utf8Count, ioEncCount int
+	var hasPath, hasCustom bool
+	for _, entry := range got {
+		switch {
+		case entry == "PYTHONUTF8=1":
+			utf8Count++
+		case entry == "PYTHONIOENCODING=utf-8":
+			ioEncCount++
+		case strings.HasPrefix(strings.ToUpper(entry), "PYTHONUTF8="):
+			t.Errorf("未清除舊的 PYTHONUTF8 設定: %s", entry)
+		case strings.HasPrefix(strings.ToUpper(entry), "PYTHONIOENCODING="):
+			t.Errorf("未清除舊的 PYTHONIOENCODING 設定: %s", entry)
+		case entry == "PATH=C:\\Windows\\System32":
+			hasPath = true
+		case entry == "CUSTOM_VAR=ok":
+			hasCustom = true
+		}
+	}
+
+	if utf8Count != 1 || ioEncCount != 1 || !hasPath || !hasCustom {
+		t.Errorf("applyPythonUTF8Env 結果不如預期: %v", got)
+	}
+}

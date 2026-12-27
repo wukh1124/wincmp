@@ -442,6 +442,12 @@ func (m *Manager) StartRuntime(project config.ProjectConfig, mode string, exePat
 	}
 
 
+	// Python 在 Windows pipe 模式下預設使用系統語系編碼（如 CP950），不受 chcp 65001 影響；
+	// 強制注入 UTF-8 環境變數以確保日誌與系統錯誤訊息不出現亂碼
+	if isPythonRuntime(project, runtimeCmd) {
+		env = applyPythonUTF8Env(env)
+	}
+
 	// 根據 Runtime 類型建構實際執行指令
 	var startCmd *exec.Cmd
 	switch project.RuntimeType {
@@ -912,6 +918,36 @@ func KillProcessByPort(port int) error {
 	}
 
 	return nil
+}
+
+// isPythonRuntime 判斷此次啟動是否為 Python 環境或指令（含 custom 模式呼叫 python/py）
+func isPythonRuntime(project config.ProjectConfig, runtimeCmd string) bool {
+	if project.RuntimeType == preset.RuntimePython {
+		return true
+	}
+	switch project.Type {
+	case preset.TypePython, preset.TypePythonDjango, preset.TypePythonFastAPI, preset.TypePythonFlask:
+		return true
+	}
+	token := strings.Trim(firstCommandToken(runtimeCmd), "'")
+	switch strings.ToLower(filepath.Base(token)) {
+	case "python", "python.exe", "python3", "python3.exe", "py", "py.exe":
+		return true
+	}
+	return false
+}
+
+// applyPythonUTF8Env 強制 Python 子行程使用 UTF-8 輸出，避免 Windows 非 UTF-8 系統編碼造成日誌亂碼
+func applyPythonUTF8Env(env []string) []string {
+	filtered := make([]string, 0, len(env)+2)
+	for _, e := range env {
+		upper := strings.ToUpper(e)
+		if strings.HasPrefix(upper, "PYTHONUTF8=") || strings.HasPrefix(upper, "PYTHONIOENCODING=") {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	return append(filtered, "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 }
 
 // getChildPIDs 遞迴取得所有子進程 PID
