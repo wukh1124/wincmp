@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Square, RefreshCw, Cpu, Database, Server, CheckCircle, XCircle, AlertTriangle, Package, LayoutGrid, Terminal, X, Zap } from 'lucide-react';
+import { Play, Square, RefreshCw, Cpu, Database, Server, AlertTriangle, Package, LayoutGrid, Terminal, X, Zap } from 'lucide-react';
 import {
   GetConfig, SaveConfig, ScanServices, GetScanResult, GetServicesStateSnapshot,
   StartCaddy, StopCaddy, ReloadCaddy, StartMariaDB, StopMariaDB,
   StartMailpit, StopMailpit, StartRedis, StopRedis, RestartRedis, StartPHP, StopPHP,
   CheckMissingCoreDependencies, EnablePHPRedisExtension,
-  GetCLIStatus, SetDefaultCLIPHP
+  GetCLIStatus, SetDefaultCLIPHP, SaveCLISettings
 } from '../../bindings/wincmp/app';
 import * as wincmpConfig from '../../bindings/wincmp/internal/config/models';
 import * as wincmpMain from '../../bindings/wincmp/models';
@@ -186,6 +186,9 @@ export default function Dashboard() {
       if (data && typeof data.default_php === 'string') {
         setCliDefaultPHP(data.default_php);
       }
+      if (data && typeof data.enabled === 'boolean') {
+        setCliEnabled(data.enabled);
+      }
     });
     return () => {
       active = false;
@@ -309,6 +312,37 @@ export default function Dashboard() {
       setConfig(newCfg);
     } catch (err) {
       (window as any).customAlert(`${t("保存設定失敗")}: ${err}`);
+    }
+  };
+
+  const handleDisableCLI = async (branch: string) => {
+    setSwitchingCLIBranch(branch);
+    try {
+      const currentSnap = await GetCLIStatus();
+      const baseSettings = currentSnap?.settings || new wincmpConfig.CLISettings({
+        enabled: false,
+        default_php: branch,
+        include_composer: true,
+        auto_branch_alias: true,
+        custom_aliases: {},
+        custom_ide_settings: [],
+      });
+      const nextSettings = new wincmpConfig.CLISettings({
+        ...baseSettings,
+        enabled: false,
+        custom_aliases: { ...(baseSettings.custom_aliases || {}) },
+        custom_ide_settings: [...(baseSettings.custom_ide_settings || [])],
+      });
+      const nextSnap = await SaveCLISettings(nextSettings);
+      if (nextSnap) {
+        setCliDefaultPHP(nextSnap.sync?.default_php || '');
+        setCliEnabled(!!nextSnap.settings?.enabled);
+        window.dispatchEvent(new CustomEvent('wincmp_cli_updated', { detail: nextSnap }));
+      }
+    } catch (err) {
+      (window as any).customAlert(`${t("停用 PHP CLI 失敗")}: ${err}`);
+    } finally {
+      setSwitchingCLIBranch(null);
     }
   };
 
@@ -805,12 +839,12 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => setShowCLIManager(true)}
-            className="btn-custom-hover px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer"
+            className="btn-compact btn-custom-hover px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
             style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
             title={t("管理 PHP CLI 預設版本、別名與 IDE / 終端機一鍵整合")}
           >
-            <Terminal size={12} style={{ color: 'var(--accent)' }} />
-            <span>{t("CLI 環境整合")}</span>
+            <Terminal size={13} style={{ color: 'var(--accent)' }} />
+            <span>{t("PHP CLI 環境管理")}</span>
             {cliEnabled && cliDefaultPHP && (
               <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold" style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}>
                 php {cliDefaultPHP}
@@ -833,62 +867,41 @@ export default function Dashboard() {
               const portDisplay = configuredCount > 1 ? `${startPort} ~ ${endPort}` : `${startPort}`;
               const isCLIDefault = cliEnabled && cliDefaultPHP === php.MajorMin;
               const branchAlias = php.MajorMin ? `php${php.MajorMin.replace('.', '')}` : '';
+              const isSwitchingCLI = switchingCLIBranch === php.MajorMin;
 
               return (
                 <div key={`php-${idx}`} className="rounded-xl flex flex-col justify-between relative overflow-hidden transition-all duration-200" style={{ ...cardStyle, borderColor: running ? 'var(--border-strong)' : 'var(--border)' }}>
+                  {/* 上方：純資訊顯示區（等高對齊，無操作按鈕干擾） */}
                   <div>
                     <div className="flex justify-between items-center select-none mb-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <div className="p-1.5 rounded-lg flex items-center justify-center shrink-0" style={{ background: running ? 'var(--status-ok-bg)' : 'var(--surface)', color: running ? 'var(--status-ok)' : 'var(--muted)' }}>
                           <Server size={16} />
                         </div>
-                        <h4 className="font-bold text-sm tracking-tight" style={{ color: 'var(--fg)' }}>PHP {php.Version}</h4>
+                        <h4 className="font-bold text-sm tracking-tight truncate" style={{ color: 'var(--fg)' }}>PHP {php.Version}</h4>
                         <PhpLifecycleBadge entry={phpLifecycle[php.MajorMin]} />
                       </div>
                       <ServiceStatusBadge ready={isStatusReady} running={running} restoring={restoring} />
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <p className="text-[11px]" style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{t("埠口: ")}{portDisplay}</p>
-                      <div className="flex items-center justify-between gap-2 pt-0.5 select-none">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {isCLIDefault ? (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}>
-                              {t("CLI 預設")}
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={switchingCLIBranch === php.MajorMin}
-                              onClick={async () => {
-                                setSwitchingCLIBranch(php.MajorMin);
-                                try {
-                                  const nextSnap = await SetDefaultCLIPHP(php.MajorMin);
-                                  if (nextSnap) {
-                                    setCliDefaultPHP(nextSnap.sync?.default_php || php.MajorMin);
-                                    setCliEnabled(true);
-                                    window.dispatchEvent(new CustomEvent('wincmp_cli_updated', { detail: nextSnap }));
-                                  }
-                                } catch (err) {
-                                  (window as any).customAlert(`${t("切換預設 PHP 失敗")}: ${err}`);
-                                } finally {
-                                  setSwitchingCLIBranch(null);
-                                }
-                              }}
-                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded transition cursor-pointer hover:opacity-80 disabled:opacity-50"
-                              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
-                              title={t("將終端機預設 php 指令切換為 PHP %s", php.MajorMin)}
-                            >
-                              {switchingCLIBranch === php.MajorMin ? t("切換中...") : t("設為 CLI 預設")}
-                            </button>
-                          )}
-                          {branchAlias && (
-                            <span className="text-[10px] font-mono" style={{ color: 'var(--meta)' }}>
-                              {isCLIDefault ? `php / ${branchAlias}` : branchAlias}
-                            </span>
-                          )}
-                        </div>
+
+                      {/* CLI 狀態與別名（純資訊展示，高度固定一致） */}
+                      <div className="flex items-center gap-1.5 min-h-[20px] text-[11px] select-none">
+                        <span style={{ color: 'var(--muted)' }}>CLI:</span>
+                        {isCLIDefault && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}>
+                            {t("預設")}
+                          </span>
+                        )}
+                        <span className="font-mono text-[11px]" style={{ color: isCLIDefault ? 'var(--fg-2)' : 'var(--meta)' }}>
+                          {isCLIDefault
+                            ? (branchAlias ? `php · ${branchAlias}` : 'php')
+                            : (branchAlias || '-')}
+                        </span>
                       </div>
+
                       {(php as any).RedisStatus === 'enabled' && (
                         <p className="text-[11px] font-medium" style={{ color: 'var(--status-ok)' }}>
                           {t("Redis 擴充: 已啟用")}
@@ -898,7 +911,7 @@ export default function Dashboard() {
                         <button
                           type="button"
                           onClick={handleEnablePHPRedis}
-                          className="block text-left text-[11px] font-medium transition hover:opacity-80 cursor-pointer"
+                          className="btn-compact block text-left text-[11px] font-medium transition hover:opacity-80 cursor-pointer"
                           style={{ color: 'var(--status-warn)' }}
                           title={t("點擊一鍵於 php.ini 啟用 Redis 擴充")}
                         >
@@ -909,7 +922,7 @@ export default function Dashboard() {
                         <button
                           type="button"
                           onClick={() => setShowDepManager(true)}
-                          className="block text-left text-[11px] font-medium transition hover:opacity-80 cursor-pointer"
+                          className="btn-compact block text-left text-[11px] font-medium transition hover:opacity-80 cursor-pointer"
                           style={{ color: 'var(--muted)' }}
                           title={t("點擊前往依賴管理器安裝 Redis 擴充 DLL")}
                         >
@@ -919,6 +932,7 @@ export default function Dashboard() {
                     </div>
                   </div>
 
+                  {/* 下方：統一操作控制區（進程數 + 服務啟停與設為 CLI 並排） */}
                   <div className="mt-4 space-y-3 pt-3" style={{ borderTop: '1px solid var(--border-soft)' }}>
                     <div className="flex items-center justify-between text-xs select-none">
                       <span className="font-semibold" style={{ color: 'var(--muted)' }}>{t("進程數量 (Processes)")}</span>
@@ -935,18 +949,60 @@ export default function Dashboard() {
                       </select>
                     </div>
 
-                    <div className="flex gap-2">
-                      {!isStatusReady ? (
-                        <ServiceButtonSkeleton />
-                      ) : !running && restoring ? (
-                        <RestoringServiceButton />
-                      ) : !running ? (
-                        <button onClick={() => handleServiceAction(serviceKey, 'start', php)} disabled={loadingStart} className="w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition select-none" style={{ background: 'var(--status-ok)', color: '#fff' }}>
-                          <Play size={12} /> {loadingStart ? t("啟動中...") : t("啟動 PHP")}
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        {!isStatusReady ? (
+                          <ServiceButtonSkeleton />
+                        ) : !running && restoring ? (
+                          <RestoringServiceButton />
+                        ) : !running ? (
+                          <button onClick={() => handleServiceAction(serviceKey, 'start', php)} disabled={loadingStart} className="w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition select-none" style={{ background: 'var(--status-ok)', color: '#fff' }}>
+                            <Play size={12} /> {loadingStart ? t("啟動中...") : t("啟動 PHP")}
+                          </button>
+                        ) : (
+                          <button onClick={() => handleServiceAction(serviceKey, 'stop', php)} disabled={loadingStop} className="btn-danger-hover w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition select-none" style={{ background: 'var(--status-error-bg)', border: '1px solid var(--status-error)', color: 'var(--status-error)' }}>
+                            <Square size={12} /> {loadingStop ? t("停止中...") : t("停止 PHP")}
+                          </button>
+                        )}
+                      </div>
+
+                      {isCLIDefault ? (
+                        <button
+                          type="button"
+                          disabled={isSwitchingCLI}
+                          onClick={() => handleDisableCLI(php.MajorMin)}
+                          className="btn-compact btn-danger-hover px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 shrink-0 transition select-none disabled:opacity-50"
+                          style={{ background: 'var(--status-error-bg)', border: '1px solid var(--status-error)', color: 'var(--status-error)' }}
+                          title={t("停用 WinCMP 預設 PHP CLI (清理 bin/cli Shim)")}
+                        >
+                          <Square size={12} />
+                          <span>{isSwitchingCLI ? t("停止中...") : t("停止 CLI")}</span>
                         </button>
                       ) : (
-                        <button onClick={() => handleServiceAction(serviceKey, 'stop', php)} disabled={loadingStop} className="btn-danger-hover w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition select-none" style={{ background: 'var(--status-error-bg)', border: '1px solid var(--status-error)', color: 'var(--status-error)' }}>
-                          <Square size={12} /> {loadingStop ? t("停止中...") : t("停止 PHP")}
+                        <button
+                          type="button"
+                          disabled={isSwitchingCLI}
+                          onClick={async () => {
+                            setSwitchingCLIBranch(php.MajorMin);
+                            try {
+                              const nextSnap = await SetDefaultCLIPHP(php.MajorMin);
+                              if (nextSnap) {
+                                setCliDefaultPHP(nextSnap.sync?.default_php || php.MajorMin);
+                                setCliEnabled(true);
+                                window.dispatchEvent(new CustomEvent('wincmp_cli_updated', { detail: nextSnap }));
+                              }
+                            } catch (err) {
+                              (window as any).customAlert(`${t("切換預設 PHP 失敗")}: ${err}`);
+                            } finally {
+                              setSwitchingCLIBranch(null);
+                            }
+                          }}
+                          className="btn-compact btn-custom-hover px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 shrink-0 transition select-none disabled:opacity-50"
+                          style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--fg-2)' }}
+                          title={t("將終端機預設 php 指令切換為 PHP %s", php.MajorMin)}
+                        >
+                          <Terminal size={12} />
+                          <span>{isSwitchingCLI ? t("切換中...") : t("設為 CLI")}</span>
                         </button>
                       )}
                     </div>

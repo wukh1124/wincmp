@@ -617,13 +617,13 @@ export default function ComposerModal({ project, scanResult, isOpen, onClose }: 
     <div className="fixed inset-0 z-50 overflow-hidden select-none">
       <div
         className="absolute inset-0 transition-opacity duration-300"
-        style={{ background: 'var(--overlay-bg)', backdropFilter: 'blur(1px)' }}
+        style={{ background: 'var(--overlay-bg)' }}
         onClick={onClose}
       />
       <div className="absolute inset-y-0 right-0 pl-10 max-w-full flex">
         <div
           className="w-screen max-w-4xl flex flex-col h-full overflow-hidden animate-slide-in"
-          style={{ background: 'var(--card)', borderLeft: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}
+          style={{ background: 'var(--modal-bg, var(--card))', borderLeft: '1px solid var(--border-strong, var(--border))', boxShadow: 'var(--modal-shadow, var(--shadow-lg))' }}
         >
           {/* Header */}
           <div

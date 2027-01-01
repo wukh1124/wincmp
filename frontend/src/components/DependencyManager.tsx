@@ -754,8 +754,8 @@ export default function DependencyManager({ isOpen, onClose, onInstalled }: Depe
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0" style={{ background: 'var(--overlay-bg)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
-      <div className="relative w-full max-w-2xl max-h-[90vh] rounded-2xl flex flex-col overflow-hidden animate-fade-in select-none dependency-manager-modal" style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)', color: 'var(--fg)' }}>
+      <div className="absolute inset-0" style={{ background: 'var(--overlay-bg)' }} onClick={onClose} />
+      <div className="relative w-full max-w-2xl max-h-[90vh] rounded-2xl flex flex-col overflow-hidden animate-fade-in select-none dependency-manager-modal" style={{ background: 'var(--modal-bg, var(--card))', border: '1px solid var(--border-strong, var(--border))', boxShadow: 'var(--modal-shadow, var(--shadow-lg))', color: 'var(--fg)' }}>
         {/* Header */}
         <div className="px-6 py-4 flex items-center justify-between shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-deep)' }}>
           <div className="flex items-center gap-2.5">

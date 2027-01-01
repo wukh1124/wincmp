@@ -129,6 +129,7 @@ export function GetAppVersion(): $CancellablePromise<string> {
 
 /**
  * GetCLIStatus 取得最新 PHP CLI Shim 狀態、別名清單、外部整合狀態與環境衝突診斷
+ * 若偵測到手動增刪 PHP/Composer 或編輯 php.ini，先自動失效快取並重建 Shim
  */
 export function GetCLIStatus(): $CancellablePromise<$models.CLIStatusSnapshot | null> {
     return $Call.ByID(2279903957).then(($result: any) => {

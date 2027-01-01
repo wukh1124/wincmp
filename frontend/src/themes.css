@@ -52,17 +52,22 @@
  * THEME: Carbon — Monochrome brutalism
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 :root[data-theme="carbon"] {
-  /* Surface */
+  /* Surface — 實心不透明色階，避免彈窗與重疊層透視干擾閱讀 */
   --bg: #1f2228;
   --bg-deep: #181a1f;
-  --surface: rgba(255, 255, 255, 0.03);
+  --surface: #23272f;
   --table-header-bg: #1f2228;
-  --surface-warm: rgba(255, 255, 255, 0.05);
-  --card: rgba(255, 255, 255, 0.04);
-  --card-hover: rgba(255, 255, 255, 0.07);
-  --surface-hover: rgba(255, 255, 255, 0.08);
-  --surface-active: rgba(255, 255, 255, 0.12);
+  --surface-warm: #2b2f38;
+  --card: #262a32;
+  --card-hover: #2d323c;
+  --surface-hover: #323742;
+  --surface-active: #3a404d;
   --table-row-bg: transparent;
+
+  /* Modal / Drawer 實心不透明層級 */
+  --modal-bg: #1f2228;
+  --modal-surface: #262a32;
+  --modal-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
 
   /* Foreground — opacity ramp */
   --fg: #ffffff;
@@ -108,14 +113,14 @@
   --sidebar-active-border: #3b82f6;
 
   /* Input */
-  --input-bg: rgba(255, 255, 255, 0.04);
-  --input-border: rgba(255, 255, 255, 0.1);
+  --input-bg: #1a1d23;
+  --input-border: rgba(255, 255, 255, 0.12);
   --input-focus: #3b82f6;
 
   /* Scrollbar */
-  --scrollbar-thumb: rgba(255, 255, 255, 0.1);
-  --scrollbar-hover: rgba(255, 255, 255, 0.2);
-  --overlay-bg: rgba(0, 0, 0, 0.95);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-hover: rgba(255, 255, 255, 0.24);
+  --overlay-bg: rgba(0, 0, 0, 0.68);
 
   /* Menu / Popover */
   --menu-bg: #262930;
@@ -138,6 +143,11 @@
   --surface-hover: #f0ede8;
   --surface-active: #e5e0d8;
   --table-row-bg: transparent;
+
+  /* Modal / Drawer 實心不透明層級 */
+  --modal-bg: #faf9f7;
+  --modal-surface: #ffffff;
+  --modal-shadow: 0 20px 44px -10px rgba(26, 25, 22, 0.18);
 
   /* Foreground — warm charcoal, not pure black */
   --fg: #1a1916;
@@ -213,6 +223,11 @@
   --surface-hover: #e8e2d4;
   --surface-active: #dcd5c5;
   --table-row-bg: var(--card);
+
+  /* Modal / Drawer 實心不透明層級 */
+  --modal-bg: #fffef8;
+  --modal-surface: #faf7f0;
+  --modal-shadow: 4px 4px 0 #9e9585, 0 12px 24px rgba(0, 0, 0, 0.12);
 
   /* Foreground — marker ink, not pure black */
   --fg: #2d2b28;
@@ -392,17 +407,22 @@ html[data-theme="sketch"] .terminal-log-content .whitespace-pre-wrap>div {
  * Default theme (Carbon) — applied when no data-theme is set
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 :root:not([data-theme]) {
-  /* Surface */
+  /* Surface — 實心不透明色階 */
   --bg: #1f2228;
   --bg-deep: #181a1f;
-  --surface: rgba(255, 255, 255, 0.03);
+  --surface: #23272f;
   --table-header-bg: #1f2228;
-  --surface-warm: rgba(255, 255, 255, 0.05);
-  --card: rgba(255, 255, 255, 0.04);
-  --card-hover: rgba(255, 255, 255, 0.07);
-  --surface-hover: rgba(255, 255, 255, 0.08);
-  --surface-active: rgba(255, 255, 255, 0.12);
+  --surface-warm: #2b2f38;
+  --card: #262a32;
+  --card-hover: #2d323c;
+  --surface-hover: #323742;
+  --surface-active: #3a404d;
   --table-row-bg: transparent;
+
+  /* Modal / Drawer 實心不透明層級 */
+  --modal-bg: #1f2228;
+  --modal-surface: #262a32;
+  --modal-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
 
   /* Foreground */
   --fg: #ffffff;
@@ -446,12 +466,12 @@ html[data-theme="sketch"] .terminal-log-content .whitespace-pre-wrap>div {
   --sidebar-active-border: #3b82f6;
 
   /* Input */
-  --input-bg: rgba(255, 255, 255, 0.04);
-  --input-border: rgba(255, 255, 255, 0.1);
+  --input-bg: #1a1d23;
+  --input-border: rgba(255, 255, 255, 0.12);
   --input-focus: #3b82f6;
 
   /* Scrollbar */
-  --scrollbar-thumb: rgba(255, 255, 255, 0.1);
-  --scrollbar-hover: rgba(255, 255, 255, 0.2);
-  --overlay-bg: rgba(0, 0, 0, 0.95);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-hover: rgba(255, 255, 255, 0.24);
+  --overlay-bg: rgba(0, 0, 0, 0.68);
 }

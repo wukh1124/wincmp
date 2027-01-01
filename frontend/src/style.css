@@ -94,8 +94,62 @@ button {
   line-height: 1 !important;
 }
 
-button[class*="px-"]:not(.quick-setting-btn):not(.nav-item):not(.version-update-btn):not(.log-control-btn):not(.log-tab-btn):not(.log-action-btn):not(.dropdown-menu-item) {
+button[class*="px-"]:not(.quick-setting-btn):not(.nav-item):not(.version-update-btn):not(.log-control-btn):not(.log-tab-btn):not(.log-action-btn):not(.dropdown-menu-item):not(.btn-compact) {
   padding: 10px 16px !important;
+}
+
+/* 彈窗分頁按鈕與分類篩選膠囊樣式（免受全域按鈕大內距覆蓋） */
+.modal-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  transition: color var(--motion-fast) var(--ease-standard),
+              border-color var(--motion-fast) var(--ease-standard);
+}
+
+.modal-tab-btn:hover:not(.active) {
+  color: var(--fg);
+}
+
+.modal-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.filter-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--modal-surface, var(--surface));
+  border: 1px solid var(--border);
+  color: var(--fg-2);
+  transition: background-color var(--motion-fast) var(--ease-standard),
+              border-color var(--motion-fast) var(--ease-standard),
+              color var(--motion-fast) var(--ease-standard);
+}
+
+.filter-pill-btn:hover:not(.active) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
+
+.filter-pill-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
 }
 
 /* 下拉選單/彈窗內部選項按鈕 */

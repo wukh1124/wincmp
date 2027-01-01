@@ -827,8 +827,8 @@ export default function App() {
 
       {/* ─── Alert Modal ──────────────────────────────────────── */}
       {customAlert.isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in" style={{ background: 'var(--overlay-bg)', backdropFilter: 'blur(2px)' }}>
-          <div className="w-full max-w-sm rounded-xl overflow-hidden p-5 flex flex-col space-y-4 animate-slide-in" style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in" style={{ background: 'var(--overlay-bg)' }}>
+          <div className="w-full max-w-sm rounded-xl overflow-hidden p-5 flex flex-col space-y-4 animate-slide-in" style={{ background: 'var(--modal-bg, var(--card))', border: '1px solid var(--border-strong, var(--border))', boxShadow: 'var(--modal-shadow, var(--shadow-lg))' }}>
             <div className="flex items-center gap-2.5 font-bold text-sm" style={{ color: 'var(--status-info)' }}>
               <span className="text-base">🔔</span>
               <span>{customAlert.title || t("系統提示")}</span>
@@ -873,8 +873,8 @@ export default function App() {
 
       {/* ─── Confirm Modal ────────────────────────────────────── */}
       {customConfirm.isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in" style={{ background: 'var(--overlay-bg)', backdropFilter: 'blur(2px)' }}>
-          <div className="w-full max-w-sm rounded-xl overflow-hidden p-5 flex flex-col space-y-4 animate-slide-in" style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in" style={{ background: 'var(--overlay-bg)' }}>
+          <div className="w-full max-w-sm rounded-xl overflow-hidden p-5 flex flex-col space-y-4 animate-slide-in" style={{ background: 'var(--modal-bg, var(--card))', border: '1px solid var(--border-strong, var(--border))', boxShadow: 'var(--modal-shadow, var(--shadow-lg))' }}>
             <div className="flex items-center gap-2.5 font-bold text-sm" style={{ color: 'var(--status-info)' }}>
               <span className="text-base">❓</span>
               <span>{t("系統確認")}</span>
@@ -908,8 +908,8 @@ export default function App() {
 
       {/* ─── Unsaved Settings Confirm Modal ────────────────────── */}
       {unsavedConfirm.isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in" style={{ background: 'var(--overlay-bg)', backdropFilter: 'blur(2px)' }}>
-          <div className="w-full max-w-md rounded-xl overflow-hidden p-5 flex flex-col space-y-4 animate-slide-in" style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in" style={{ background: 'var(--overlay-bg)' }}>
+          <div className="w-full max-w-md rounded-xl overflow-hidden p-5 flex flex-col space-y-4 animate-slide-in" style={{ background: 'var(--modal-bg, var(--card))', border: '1px solid var(--border-strong, var(--border))', boxShadow: 'var(--modal-shadow, var(--shadow-lg))' }}>
             <div className="flex items-center gap-2.5 font-bold text-sm" style={{ color: 'var(--status-warn || #e6a23c)' }}>
               <span className="text-base">⚠️</span>
               <span>{t("系統提示")}</span>

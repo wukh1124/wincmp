@@ -56,6 +56,11 @@ type App struct {
 	scanMu      sync.Mutex
 	isRestart   bool
 
+	// CLI Shim 自動同步指紋狀態與串行鎖
+	cliSyncMu             sync.Mutex
+	cliLastFingerprint    string
+	cliLastBinFingerprint string
+
 	// 啟動恢復服務狀態追蹤（用於通知前端正在自動恢復，避免閃現啟動按鈕）
 	restoringMu       sync.RWMutex
 	restoringServices map[string]bool
@@ -340,6 +345,9 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 
 		// 自動同步 bin/cli 下的 PHP / Composer CLI Shim（確保版本升級後自動跟進）
 		a.syncCLIShimsOnScan()
+
+		// 啟動輕量 CLI 環境自動同步巡檢（偵測手動增刪 PHP、php.ini 或終端 wincmp-php use 變更）
+		go a.startCLIAutoSyncWatcher()
 
 		// 恢復上次關閉前的服務狀態
 		a.restoreLastState()
