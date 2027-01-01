@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // ==========================================================================
-    // 2. 精選 9 篇開源技術文檔（不寫死依賴版號，降低發版維護成本）
+    // 2. 精選 10 篇開源技術文檔（不寫死依賴版號，降低發版維護成本）
     // ==========================================================================
     const docSections = [
         {
@@ -252,7 +252,9 @@ Port Base = 30000 + major * 1000 + minor * 100
 - **開啟方式**：前往 **Projects** → 點擊該 PHP / Laravel 專案列最右側的 **\`...\`（更多操作）** → 選擇 **Composer**。
 - **運作特性**：
   - 自動綁定該專案指定的 PHP 版本與對應 \`PHPRC\`，不需手動切換全域 PHP。
-  - 使用 \`bin/composer/composer-<version>/composer.phar\` 執行指令，支援常用指令提示與歷史紀錄查詢。`,
+  - 使用 \`bin/composer/composer-<version>/composer.phar\` 執行指令，支援常用指令提示與歷史紀錄查詢。
+
+> 若想在外部終端機或 IDE 直接執行 \`php\` 與 \`composer\`，請參閱下一篇 **PHP CLI 與 IDE / 終端整合**。`,
                 en: `# Multi-Version PHP & Built-in Composer
 
 ## Deterministic PHP FastCGI Ports
@@ -278,7 +280,106 @@ Port Base = 30000 + major * 1000 + minor * 100
 - **How to open**: Go to **Projects** → click the **\`...\`** action menu on the right of a PHP / Laravel row → choose **Composer**.
 - **Behavior**:
   - Automatically binds the project's configured PHP binary and \`PHPRC\`.
-  - Runs \`bin/composer/composer-<version>/composer.phar\` with quick command hints and searchable command history.`
+  - Runs \`bin/composer/composer-<version>/composer.phar\` with quick command hints and searchable command history.
+
+> To run \`php\` and \`composer\` directly in external terminals or IDEs, see the next guide: **PHP CLI & IDE/Terminal Integration**.`
+            }
+        },
+        {
+            id: "php-cli",
+            group: "group_services",
+            title: { zh: "PHP CLI 與 IDE / 終端整合", en: "PHP CLI & IDE/Terminal Integration" },
+            content: {
+                zh: `# PHP CLI 與 IDE / 終端整合
+
+除了為網頁專案提供 FastCGI，WinCMP 亦內建 **PHP CLI 環境管理**，透過 \`bin/cli/\` 統一管理命令列 \`php\` 與 \`composer\`，讓外部終端機與 IDE 直接使用 WinCMP 管理的 PHP 版本。
+
+## 開啟與基本操作
+
+- **開啟方式**：前往 **Dashboard** 的 PHP 區塊點擊 **PHP CLI Manager**（或各版本卡片上的 **Set CLI**），亦可由 **Settings** 進入。
+- **啟用與切換**：選擇預設 PHP 版本即自動啟用並同步 \`bin/cli/\`；日後升級 PHP 小版本、修改 \`conf/php/php.ini\` 或於終端切換版本時，背景會自動更新入口，無須重設環境變數。
+- **停用清理**：點擊 **停止 CLI** 可停用自動同步並清理 \`bin/cli/\` 內的受管指令檔。
+
+## 終端快速切換與版本別名
+
+整合完成後，可在任意終端機免重開即時切換預設 PHP，或透過別名指定特定分支：
+
+\`\`\`powershell
+# 列出可用 PHP 分支
+wincmp-php list
+
+# 切換預設 php 指令版本（立即生效，無須重開終端）
+wincmp-php use 8.4
+
+# 檢視目前生效的 PHP CLI 版本
+wincmp-php current
+\`\`\`
+
+- **自動分支別名**：每個已安裝的 \`major.minor\` 分支會自動建立對應指令（如 \`php82\`、\`php84\`），方便同一視窗呼叫不同版本。
+- **自訂別名**：可在 **工具與別名設定** 分頁為特定分支建立易記名稱（如 \`php-legacy\`；須以英文字母開頭，僅限英數字、\`-\` 與 \`_\`，不可使用系統保留字）。
+
+## 一鍵整合目標（免管理員權限）
+
+所有整合皆僅作用於目前使用者層級，**不需要 UAC 提權**：
+
+| 整合目標 | 寫入位置 | 說明 |
+| :--- | :--- | :--- |
+| **VS Code 系 IDE** | 對應編輯器的 \`User/settings.json\` | 自動偵測 Antigravity、VS Code、VS Code Insiders、Cursor、Windsurf；另支援手動加入免安裝版自訂 \`settings.json\` |
+| **PowerShell 5.1 / 7+ (\`pwsh\`)** | 使用者 PowerShell Profile | 以受管標記區塊前置注入 \`bin/cli/\`，可覆蓋系統舊版 PHP |
+| **Windows 命令提示字元 (CMD)** | Windows Terminal 設定與開始選單 CMD 捷徑 | 調整啟動參數前置載入 \`bin/cli/\`，移除 WinCMP 後不影響 CMD 開啟 |
+| **Git Bash** | \`~/.bashrc\` | 以受管標記區塊前置載入 POSIX 版 \`bin/cli/\` 腳本 |
+| **使用者環境變數 (User PATH)** | \`HKCU\\Environment\\Path\` | 免提權生效；若系統全域 Machine PATH 已有舊版 PHP，Windows 會優先讀取系統 PATH，建議改用上方 IDE / Shell 整合 |
+
+## 備份、取消整合與可攜搬移
+
+- **自動備份**：首次修改任何外部設定檔前會自動產生 \`.wincmp.bak\` 備份，並保留原有的設定註解。
+- **隨時復原**：在管理視窗點擊 **取消整合** 即可乾淨移除受管路徑。
+- **搬移資料夾**：若移動了 \`WinCMP/\` 位置，既有整合項目會自動標示為 **路徑過期**，點擊更新即可重新指向新路徑。`,
+                en: `# PHP CLI & IDE/Terminal Integration
+
+Beyond serving FastCGI for web projects, WinCMP includes a built-in **PHP CLI Manager** backed by \`bin/cli/\` so external terminals and IDEs can run WinCMP-managed \`php\` and \`composer\` commands seamlessly.
+
+## Opening & Managing Default Version
+
+- **Where to open**: Click **PHP CLI Manager** (or **Set CLI** on any PHP card) in **Dashboard**, or open it from **Settings**.
+- **Auto-Sync**: Selecting a default PHP version automatically activates and syncs \`bin/cli/\`. Upgrading PHP patch versions, editing \`conf/php/php.ini\`, or switching versions from a terminal keeps shims synchronized in the background without editing PATH again.
+- **Disable & Clean**: Click **Stop CLI** to disable auto-sync and clean up managed entrypoints inside \`bin/cli/\`.
+
+## Quick Terminal Switching & Branch Aliases
+
+Once integrated, switch the active \`php\` version immediately without reopening your terminal, or invoke any branch directly:
+
+\`\`\`powershell
+# List available PHP branches
+wincmp-php list
+
+# Switch the default php command (takes effect immediately)
+wincmp-php use 8.4
+
+# Show the currently active PHP CLI version
+wincmp-php current
+\`\`\`
+
+- **Automatic Branch Aliases**: Every installed \`major.minor\` branch gets a shorthand command (such as \`php82\` or \`php84\`) for side-by-side CLI execution.
+- **Custom Aliases**: Define memorable aliases (e.g. \`php-legacy\`) under **Tools & Aliases** (must start with a letter, use only letters/digits/\`-\`/\`_\`, and avoid reserved command names).
+
+## One-Click Integration Targets (No Admin Rights)
+
+All integrations operate strictly at the current user level without requiring UAC elevation:
+
+| Target | Config Location | Notes |
+| :--- | :--- | :--- |
+| **VS Code-based IDEs** | Editor \`User/settings.json\` | Auto-detects Antigravity, VS Code, VS Code Insiders, Cursor, and Windsurf; also supports adding portable/custom \`settings.json\` manually |
+| **PowerShell 5.1 / 7+ (\`pwsh\`)** | User PowerShell Profile | Prepends \`bin/cli/\` inside a managed block, overriding older system PHP |
+| **Windows Command Prompt (CMD)** | Windows Terminal profile & Start Menu CMD shortcut | Prepends \`bin/cli/\` at startup; removing WinCMP never breaks CMD launch |
+| **Git Bash** | \`~/.bashrc\` | Prepends POSIX-compatible \`bin/cli/\` scripts inside a managed block |
+| **User PATH** | \`HKCU\\Environment\\Path\` | Works without UAC; if Machine PATH already contains another PHP, Windows prioritizes Machine PATH—use the IDE/Shell integrations above to override it |
+
+## Backups, Unlinking & Portability
+
+- **Automatic Backup**: External config files are backed up as \`.wincmp.bak\` before the first edit while preserving existing comments.
+- **Clean Unlink**: Click **Unlink** anytime in the manager to cleanly remove WinCMP entries.
+- **Moving WinCMP**: If you move the \`WinCMP/\` folder, existing targets are flagged as **Outdated** so you can update them to the new path in one click.`
             }
         },
         {
