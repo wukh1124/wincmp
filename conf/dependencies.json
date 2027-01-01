@@ -32,9 +32,9 @@
     "source_url": "https://github.com/HeidiSQL/HeidiSQL"
   },
   "mailpit": {
-    "version": "1.35.0",
-    "url": "https://github.com/axllent/mailpit/releases/download/v1.35.0/mailpit-windows-amd64.zip",
-    "sha256": "ab7e1b51b8ba38d82ba8862ed8ca16bb2733b5490e311d741bbaf4156a3ef33b",
+    "version": "1.35.1",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.35.1/mailpit-windows-amd64.zip",
+    "sha256": "9d2c3cff5066130b4ec441a6d4e8bc53bc291ad9eaaab640ae120f912d708d27",
     "license": "MIT",
     "homepage": "https://mailpit.axllent.org",
     "source_url": "https://github.com/axllent/mailpit"
@@ -120,33 +120,33 @@
     "source_url": "https://github.com/phpredis/phpredis"
   },
   "php_redis_82": {
-    "version": "6.3.0",
-    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.3.0/php_redis-6.3.0-8.2-nts-vs16-x64.zip",
-    "sha256": "b2b730b99b97352212b338c01f7dde577857e31c5f8e1d011ec2871e63f8f87c",
+    "version": "6.4.0",
+    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.2-nts-vs16-x64.zip",
+    "sha256": "19ddad49f16919f1dabbb9433c4b668062041c11d0f0f6bda911b7af9f491c73",
     "license": "PHP-3.01",
     "homepage": "https://pecl.php.net/package/redis",
     "source_url": "https://github.com/phpredis/phpredis"
   },
   "php_redis_83": {
-    "version": "6.3.0",
-    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.3.0/php_redis-6.3.0-8.3-nts-vs16-x64.zip",
-    "sha256": "519fc1bdf54323d3ab08443c66f77e783d314c13b532e27cc8b390def7f81b60",
+    "version": "6.4.0",
+    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.3-nts-vs16-x64.zip",
+    "sha256": "2092259f8d87255c409c8f0f343aa9c3ef73147e2b4018c509a2b5f72b5ab2ae",
     "license": "PHP-3.01",
     "homepage": "https://pecl.php.net/package/redis",
     "source_url": "https://github.com/phpredis/phpredis"
   },
   "php_redis_84": {
-    "version": "6.3.0",
-    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.3.0/php_redis-6.3.0-8.4-nts-vs17-x64.zip",
-    "sha256": "6db881ed172703962002d7e02dacc8ddb3f789904c648fee3e6ceec1319679cd",
+    "version": "6.4.0",
+    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.4-nts-vs17-x64.zip",
+    "sha256": "55b95d60535cd8ebb9fd9ba8920ef463e44c21fa53e09fe1dfc965ea4de16288",
     "license": "PHP-3.01",
     "homepage": "https://pecl.php.net/package/redis",
     "source_url": "https://github.com/phpredis/phpredis"
   },
   "php_redis_85": {
-    "version": "6.3.0",
-    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.3.0/php_redis-6.3.0-8.5-nts-vs17-x64.zip",
-    "sha256": "481d6d1af45060ab41af6abe250faa270276fc47a493badc2e178024cdf6e255",
+    "version": "6.4.0",
+    "url": "https://downloads.php.net/~windows/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.5-nts-vs17-x64.zip",
+    "sha256": "908b31727f26911354dde0c773f9b5f2388d49ad6caded236f34d3b4dd87cc26",
     "license": "PHP-3.01",
     "homepage": "https://pecl.php.net/package/redis",
     "source_url": "https://github.com/phpredis/phpredis"
