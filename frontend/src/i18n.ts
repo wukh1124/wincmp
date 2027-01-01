@@ -937,6 +937,8 @@ export const enTranslations: Record<string, string> = {
   "停用 WinCMP 預設 PHP CLI (清理 bin/cli Shim)": "Disable WinCMP default PHP CLI (cleans managed shims in bin/cli)",
   "提示：修改設定檔前會自動備份為 .wincmp.bak，保留原有 JSONC 註解。": "Tip: Files are backed up as .wincmp.bak before editing, preserving existing JSONC comments.",
   "已停用 (選擇版本以啟用)": "Disabled (select version to enable)",
+  "取消整合": "Unlink",
+  "請先於上方啟用並選擇預設 PHP 版本後才可整合": "Enable and select a default PHP version above before integrating",
 };
 
 // 格式化函數，支援 %s|%d|%v 等佔位符

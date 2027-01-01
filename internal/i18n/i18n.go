@@ -811,5 +811,17 @@ var enTranslations = map[string]string{
 	"偵測到開始選單 CMD 捷徑已有自訂啟動參數，為避免覆蓋原設定，請手動調整":                         "Custom arguments detected on Start Menu CMD shortcut; please update it manually to avoid overwriting your configuration",
 	"更新開始選單 CMD 捷徑失敗":                                            "Failed to update Start Menu CMD shortcut",
 	"找不到可整合的 Windows Terminal 或開始選單 CMD 捷徑":                         "Neither Windows Terminal nor Start Menu CMD shortcut was found",
+	"無法建立設定檔目錄":                                                  "Failed to create config directory",
+	"目錄無法寫入，請確認權限或防毒軟體設定":                                         "Directory is not writable; please check permissions or antivirus settings",
+	"無法建立暫存檔":                                                    "Failed to create temporary file",
+	"寫入暫存檔失敗":                                                    "Failed to write temporary file",
+	"關閉暫存檔失敗":                                                    "Failed to close temporary file",
+	"目標檔案正被其他程式佔用或設為唯讀，請先關閉相關程式或解除唯讀後重試":                            "Target file is locked by another program or set to read-only; close the program or clear read-only and retry",
+	"寫入目標檔案失敗":                                                   "Failed to write target file",
+	"無法讀取選擇的設定檔，請確認檔案未被佔用且具備讀取權限":                                  "Unable to read selected config file; ensure it is not locked and is readable",
+	"選擇的 JSON 檔案格式無效或頂層非物件（{ ... }），請確認是否為有效的 IDE settings.json":       "Selected JSON file is invalid or not a JSON object ({ ... }); please choose a valid IDE settings.json",
+	"無法存取選擇的設定檔":                                                 "Unable to access selected config file",
+	"此設定檔已存在於內建 IDE 清單 (%s)，請直接於 IDE 分類中操作":                       "This settings file already exists in the built-in IDE list (%s); manage it under the IDE category",
+	"此自訂 IDE 設定檔已在清單中":                                            "This custom IDE settings file is already in the list",
 }
 

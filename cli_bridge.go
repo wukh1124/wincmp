@@ -565,6 +565,13 @@ func (a *App) AddCustomIDESettings() (*CLIStatusSnapshot, error) {
 		return nil, err
 	}
 
+	// 檢查是否與內建自動偵測 IDE 清單重複，避免默默寫入設定卻在清單被去重而讓使用者困惑
+	for _, item := range cli.ListIntegrations(a.baseDir, nil) {
+		if item.Category == "ide" && strings.EqualFold(filepath.Clean(item.TargetPath), validPath) {
+			return nil, fmt.Errorf("%s", i18n.Tfmt("此設定檔已存在於內建 IDE 清單 (%s)，請直接於 IDE 分類中操作", item.Name))
+		}
+	}
+
 	a.saveStateMu.Lock()
 	exists := false
 	for _, existing := range a.appCfg.Global.CLI.CustomIDESettings {
@@ -573,13 +580,15 @@ func (a *App) AddCustomIDESettings() (*CLIStatusSnapshot, error) {
 			break
 		}
 	}
-	if !exists {
-		a.appCfg.Global.CLI.CustomIDESettings = append(a.appCfg.Global.CLI.CustomIDESettings, validPath)
-		cfgPath := filepath.Join(a.baseDir, "conf", "wincmp.json")
-		if saveErr := a.appCfg.Save(cfgPath); saveErr != nil {
-			a.saveStateMu.Unlock()
-			return nil, fmt.Errorf(i18n.T("無法儲存設定檔: %w"), saveErr)
-		}
+	if exists {
+		a.saveStateMu.Unlock()
+		return nil, fmt.Errorf("%s", i18n.T("此自訂 IDE 設定檔已在清單中"))
+	}
+	a.appCfg.Global.CLI.CustomIDESettings = append(a.appCfg.Global.CLI.CustomIDESettings, validPath)
+	cfgPath := filepath.Join(a.baseDir, "conf", "wincmp.json")
+	if saveErr := a.appCfg.Save(cfgPath); saveErr != nil {
+		a.saveStateMu.Unlock()
+		return nil, fmt.Errorf(i18n.T("無法儲存設定檔: %w"), saveErr)
 	}
 	a.saveStateMu.Unlock()
 

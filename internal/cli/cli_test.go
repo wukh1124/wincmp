@@ -607,3 +607,85 @@ func TestWindowsTerminalCMDIntegrationLifecycle(t *testing.T) {
 		t.Errorf("custom .lnk args were unexpectedly modified: %q (err=%v)", stillCustom, err)
 	}
 }
+
+func TestBackupOnceAndCustomIDEValidation(t *testing.T) {
+	dir := t.TempDir()
+
+	// 1. 驗證 backupFileOnce 只在初次建立備份，後續不得覆蓋最初的原始檔
+	settingsFile := filepath.Join(dir, "settings.json")
+	originalContent := []byte(`{"editor.fontSize": 14}`)
+	if err := backupFileOnce(settingsFile, originalContent); err != nil {
+		t.Fatalf("first backupFileOnce failed: %v", err)
+	}
+	if err := backupFileOnce(settingsFile, []byte(`{"editor.fontSize": 99}`)); err != nil {
+		t.Fatalf("second backupFileOnce failed: %v", err)
+	}
+	gotBak, err := os.ReadFile(settingsFile + ".wincmp.bak")
+	if err != nil {
+		t.Fatalf("read backup file: %v", err)
+	}
+	if string(gotBak) != string(originalContent) {
+		t.Fatalf("backup was overwritten: got %q, want %q", string(gotBak), string(originalContent))
+	}
+
+	// 2. 驗證 ValidateCustomIDESettingsPath 接受合法 JSONC 物件與空檔，並拒絕損毀 JSON 與 JSON 陣列
+	validJSONC := filepath.Join(dir, "valid.json")
+	if err := os.WriteFile(validJSONC, []byte("// comment\n{\"editor.tabSize\": 2,}\n"), 0644); err != nil {
+		t.Fatalf("write validJSONC: %v", err)
+	}
+	if _, err := ValidateCustomIDESettingsPath(validJSONC); err != nil {
+		t.Errorf("expected valid JSONC object to pass, got: %v", err)
+	}
+
+	emptyJSON := filepath.Join(dir, "empty.json")
+	if err := os.WriteFile(emptyJSON, []byte("   \n"), 0644); err != nil {
+		t.Fatalf("write emptyJSON: %v", err)
+	}
+	if _, err := ValidateCustomIDESettingsPath(emptyJSON); err != nil {
+		t.Errorf("expected empty json file to pass, got: %v", err)
+	}
+
+	brokenJSON := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(brokenJSON, []byte("{not valid json"), 0644); err != nil {
+		t.Fatalf("write brokenJSON: %v", err)
+	}
+	if _, err := ValidateCustomIDESettingsPath(brokenJSON); err == nil {
+		t.Errorf("expected broken JSON to be rejected")
+	}
+
+	arrayJSON := filepath.Join(dir, "array.json")
+	if err := os.WriteFile(arrayJSON, []byte("[1, 2, 3]"), 0644); err != nil {
+		t.Fatalf("write arrayJSON: %v", err)
+	}
+	if _, err := ValidateCustomIDESettingsPath(arrayJSON); err == nil {
+		t.Errorf("expected top-level JSON array to be rejected")
+	}
+
+	// 3. 驗證檔案被獨佔鎖定（Windows os.Create 預設開啟中或唯讀）時，atomicWriteFile 會失敗、不損毀原檔、不留暫存檔
+	lockedFile := filepath.Join(dir, "locked.json")
+	initialLocked := []byte(`{"keep": true}`)
+	if err := os.WriteFile(lockedFile, initialLocked, 0644); err != nil {
+		t.Fatalf("write lockedFile: %v", err)
+	}
+	fh, err := os.OpenFile(lockedFile, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("open lockedFile: %v", err)
+	}
+	writeErr := atomicWriteFile(lockedFile, []byte(`{"keep": false}`), 0644)
+	_ = fh.Close()
+	if writeErr == nil {
+		// 部分 Windows 檔案系統在同行程允許 rename 覆蓋，若真的覆蓋不算錯；若被鎖定則確認無殘留暫存檔且原檔完好
+		t.Log("atomicWriteFile succeeded while handle open on this filesystem")
+	} else {
+		gotLocked, _ := os.ReadFile(lockedFile)
+		if string(gotLocked) != string(initialLocked) {
+			t.Errorf("original locked file corrupted: got %q", string(gotLocked))
+		}
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tmp-") {
+			t.Errorf("found leaked temp file: %s", e.Name())
+		}
+	}
+}

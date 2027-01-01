@@ -280,10 +280,12 @@ export default function CLIManagerModal({ isOpen, onClose, onChanged }: CLIManag
   };
 
   const handleAddCustomIDE = async () => {
+    const prevCustomCount = categorized.customItems.length;
     try {
       const snap = await AddCustomIDESettings();
       applySnapshotUpdate(snap);
-      if (snap && activeFilter !== 'all' && activeFilter !== 'custom') {
+      const nextCustomCount = (snap?.integrations || []).filter(i => i.is_custom).length;
+      if (snap && nextCustomCount > prevCustomCount && activeFilter !== 'all' && activeFilter !== 'custom') {
         setActiveFilter('custom');
       }
     } catch (err) {
@@ -399,20 +401,28 @@ export default function CLIManagerModal({ isOpen, onClose, onChanged }: CLIManag
 
           {!readOnly && (
             <div className="flex items-center gap-2 shrink-0">
-              {(!isIntegrated || isOutdated) && (
-                <button
-                  type="button"
-                  disabled={isBusy || !settings?.enabled}
-                  onClick={() => handleApplyIntegration(item)}
-                  className="btn-compact px-3.5 py-2 rounded-lg text-xs font-semibold transition disabled:opacity-50"
-                  style={{
-                    background: isOutdated ? 'var(--status-warn)' : 'var(--status-info)',
-                    color: '#fff',
-                  }}
-                >
-                  {isBusy ? t("處理中...") : isOutdated ? t("更新路徑") : t("一鍵整合")}
-                </button>
-              )}
+              {(!isIntegrated || isOutdated) && (() => {
+                const needEnablePHP = !settings?.enabled || !sync?.default_php;
+                const disabledReason = needEnablePHP
+                  ? t("請先於上方啟用並選擇預設 PHP 版本後才可整合")
+                  : undefined;
+                return (
+                  <span title={disabledReason} className={needEnablePHP ? 'inline-flex cursor-not-allowed' : 'inline-flex'}>
+                    <button
+                      type="button"
+                      disabled={isBusy || needEnablePHP}
+                      onClick={() => handleApplyIntegration(item)}
+                      className="btn-compact px-3.5 py-2 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                      style={{
+                        background: isOutdated ? 'var(--status-warn)' : 'var(--status-info)',
+                        color: '#fff',
+                      }}
+                    >
+                      {isBusy ? t("處理中...") : isOutdated ? t("更新路徑") : t("一鍵整合")}
+                    </button>
+                  </span>
+                );
+              })()}
               {(isIntegrated || isOutdated) && (
                 <button
                   type="button"
@@ -421,7 +431,7 @@ export default function CLIManagerModal({ isOpen, onClose, onChanged }: CLIManag
                   className="btn-compact btn-danger-hover px-3.5 py-2 rounded-lg text-xs font-semibold transition disabled:opacity-50"
                   style={{ background: 'var(--status-error-bg)', border: '1px solid var(--status-error)', color: 'var(--status-error)' }}
                 >
-                  {t("移除")}
+                  {t("取消整合")}
                 </button>
               )}
               {item.is_custom && (

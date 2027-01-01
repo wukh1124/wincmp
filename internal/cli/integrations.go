@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -255,7 +256,8 @@ func RemoveIntegration(baseDir string, id string, customIDESettings []string) er
 	}
 }
 
-// ValidateCustomIDESettingsPath 驗證使用者手動指定的 settings.json 路徑是否安全合法
+// ValidateCustomIDESettingsPath 驗證使用者手動指定的 settings.json 路徑是否安全合法；
+// 若檔案已存在，會進一步確認可讀取且為合法 JSON/JSONC 物件，提早攔截損毀或選錯的非設定檔。
 func ValidateCustomIDESettingsPath(rawPath string) (string, error) {
 	trimmed := strings.TrimSpace(rawPath)
 	if trimmed == "" {
@@ -268,8 +270,24 @@ func ValidateCustomIDESettingsPath(rawPath string) (string, error) {
 	if !strings.EqualFold(filepath.Ext(cleaned), ".json") {
 		return "", fmt.Errorf("%s", i18n.T("僅支援選擇 .json 格式的 IDE 設定檔"))
 	}
-	if info, err := os.Stat(cleaned); err == nil && info.IsDir() {
-		return "", fmt.Errorf("%s", i18n.T("選擇的路徑是資料夾而非檔案"))
+	info, err := os.Stat(cleaned)
+	if err == nil {
+		if info.IsDir() {
+			return "", fmt.Errorf("%s", i18n.T("選擇的路徑是資料夾而非檔案"))
+		}
+		data, readErr := os.ReadFile(cleaned)
+		if readErr != nil {
+			return "", fmt.Errorf("%s: %w", i18n.T("無法讀取選擇的設定檔，請確認檔案未被佔用且具備讀取權限"), readErr)
+		}
+		body := strings.TrimSpace(strings.TrimPrefix(string(data), "\uFEFF"))
+		if body != "" {
+			var root map[string]any
+			if jsonErr := json.Unmarshal([]byte(StripJSONC(body)), &root); jsonErr != nil || root == nil {
+				return "", fmt.Errorf("%s", i18n.T("選擇的 JSON 檔案格式無效或頂層非物件（{ ... }），請確認是否為有效的 IDE settings.json"))
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("%s: %w", i18n.T("無法存取選擇的設定檔"), err)
 	}
 	return cleaned, nil
 }
@@ -675,7 +693,11 @@ func inferCustomIDEName(settingsPath string) string {
 	return filepath.Base(settingsPath)
 }
 
+// backupFileOnce 僅於尚未存在 .wincmp.bak 時建立備份，確保永遠保留使用者初次修改前的原始檔案
 func backupFileOnce(path string, content []byte) error {
 	bakPath := path + ".wincmp.bak"
+	if fileExists(bakPath) {
+		return nil
+	}
 	return os.WriteFile(bakPath, content, 0644)
 }

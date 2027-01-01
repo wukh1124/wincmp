@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
+	"time"
 
 	"wincmp/internal/config"
 	"wincmp/internal/i18n"
@@ -855,16 +858,36 @@ func isWinCMPManagedFile(path string) bool {
 	return strings.Contains(head, ManagedHeaderCmd) || strings.Contains(head, ManagedHeaderSh)
 }
 
-// atomicWriteFile 以暫存檔 + Rename 原子寫入，避免寫入中斷留下半截檔案
+// isTransientFileLockError 判斷是否為 Windows 暫時性檔案佔用或權限拒絕錯誤
+// (ERROR_ACCESS_DENIED=5, ERROR_SHARING_VIOLATION=32, ERROR_LOCK_VIOLATION=33)
+func isTransientFileLockError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return true
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return errno == 5 || errno == 32 || errno == 33
+	}
+	return false
+}
+
+// atomicWriteFile 以暫存檔 + Rename 原子寫入，避免寫入中斷留下半截檔案；
+// 若遇到 Windows 暫時性檔案佔用（如 IDE 存檔或防毒掃描），自動進行短暫退避重試並回傳友善提示。
 func atomicWriteFile(targetPath string, content []byte, perm os.FileMode) error {
 	dir := filepath.Dir(targetPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("無法建立目錄 %s: %w", dir, err)
+		return fmt.Errorf("%s (%s): %w", i18n.T("無法建立設定檔目錄"), dir, err)
 	}
 
 	tmp, err := os.CreateTemp(dir, filepath.Base(targetPath)+".tmp-*")
 	if err != nil {
-		return fmt.Errorf("無法建立暫存檔 %s: %w", dir, err)
+		if isTransientFileLockError(err) {
+			return fmt.Errorf("%s (%s): %w", i18n.T("目錄無法寫入，請確認權限或防毒軟體設定"), dir, err)
+		}
+		return fmt.Errorf("%s (%s): %w", i18n.T("無法建立暫存檔"), dir, err)
 	}
 	tmpPath := tmp.Name()
 	cleanup := true
@@ -876,16 +899,29 @@ func atomicWriteFile(targetPath string, content []byte, perm os.FileMode) error 
 
 	if _, err := tmp.Write(content); err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("寫入暫存檔失敗: %w", err)
+		return fmt.Errorf("%s: %w", i18n.T("寫入暫存檔失敗"), err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("關閉暫存檔失敗: %w", err)
+		return fmt.Errorf("%s: %w", i18n.T("關閉暫存檔失敗"), err)
 	}
 	_ = os.Chmod(tmpPath, perm)
 
-	if err := os.Rename(tmpPath, targetPath); err != nil {
-		return fmt.Errorf("原子替換檔案 %s 失敗: %w", targetPath, err)
+	backoffs := []time.Duration{80 * time.Millisecond, 160 * time.Millisecond, 320 * time.Millisecond}
+	var renameErr error
+	for attempt := 0; attempt <= len(backoffs); attempt++ {
+		renameErr = os.Rename(tmpPath, targetPath)
+		if renameErr == nil {
+			cleanup = false
+			return nil
+		}
+		if !isTransientFileLockError(renameErr) || attempt == len(backoffs) {
+			break
+		}
+		time.Sleep(backoffs[attempt])
 	}
-	cleanup = false
-	return nil
+
+	if isTransientFileLockError(renameErr) {
+		return fmt.Errorf("%s (%s): %w", i18n.T("目標檔案正被其他程式佔用或設為唯讀，請先關閉相關程式或解除唯讀後重試"), targetPath, renameErr)
+	}
+	return fmt.Errorf("%s (%s): %w", i18n.T("寫入目標檔案失敗"), targetPath, renameErr)
 }
